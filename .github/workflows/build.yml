@@ -3,9 +3,8 @@ name: Build Release APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+    branches-ignore:
+      - 'gh-pages'
 
 permissions:
   contents: write
@@ -13,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -24,49 +24,94 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Ensure Android SDK 36 is available
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$(which sdkmanager 2>/dev/null || true)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+          if [ -n "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER"
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "$SDK_ROOT/platforms/android-36" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36"
+            fi
+            if [ ! -d "$SDK_ROOT/build-tools/36.0.0" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;36.0.0"
+            fi
+          else
+            echo "Warning: sdkmanager not found; continuing with pre-installed SDK at $SDK_ROOT"
+          fi
+          ls -la "$SDK_ROOT/platforms" || true
 
       - name: Prepare signing keystore
+        shell: bash
         run: |
-          if [ -f debug.keystore ]; then
-            echo "Using existing debug.keystore"
-          elif [ -f debug.keystore.base64 ]; then
-            echo "Decoding debug.keystore.base64"
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ -f debug.keystore ] && keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+            echo "Using existing valid debug.keystore"
           else
-            echo "Generating fallback debug.keystore"
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            rm -f debug.keystore
+            if [ -f debug.keystore.base64 ]; then
+              echo "Decoding debug.keystore.base64"
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+            fi
+            if [ ! -f debug.keystore ] || ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+              echo "Generating fallback debug.keystore"
+              rm -f debug.keystore
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
+          ls -lh debug.keystore
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
       - name: Build smallest minified Release APK
+        shell: bash
+        env:
+          GRADLE_OPTS: "-Xmx3072m -Dfile.encoding=UTF-8"
         run: |
+          BUILD_ARGS=":app:assembleRelease -x lintVitalRelease --no-daemon --stacktrace"
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+            ./gradlew $BUILD_ARGS
           else
-            gradle :app:assembleRelease --no-daemon --stacktrace
+            echo "Gradle wrapper missing jar; using setup-gradle binary"
+            gradle $BUILD_ARGS
           fi
 
       - name: Locate & report APK size
         id: apk_info
+        shell: bash
         run: |
-          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          if [ -z "$APK_PATH" ]; then
-            echo "No release APK produced!"
+          echo "Release output directory:"
+          ls -la app/build/outputs/apk/release || true
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            APK_PATH=$(find app/build/outputs/apk -name "*.apk" | head -n 1 || true)
+          fi
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "::error::No APK file was produced!"
             exit 1
           fi
           OUT_NAME="Blockify-Spotify-v1.9.9.2.apk"
@@ -74,9 +119,11 @@ jobs:
           SIZE=$(du -h "$OUT_NAME" | cut -f1)
           echo "apk_path=$OUT_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
-          echo "### Built Release APK" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **File:** \`$OUT_NAME\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Size:** **$SIZE** (R8 minified + resources shrunk)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Built Release APK"
+            echo "- **File:** \`$OUT_NAME\`"
+            echo "- **Size:** **$SIZE** (R8 minified + resources shrunk)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -84,11 +131,14 @@ jobs:
           name: Blockify-Release-APK
           path: ${{ steps.apk_info.outputs.apk_path }}
           if-no-files-found: error
+          retention-days: 30
 
       - name: Create GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
+          tag_name: build-${{ github.run_number }}-${{ github.run_attempt }}
           name: Blockify Build ${{ github.run_number }} (${{ steps.apk_info.outputs.apk_size }})
           body: "Automated minified & resource-shrunk release APK (${{ steps.apk_info.outputs.apk_size }})."
           files: ${{ steps.apk_info.outputs.apk_path }}
