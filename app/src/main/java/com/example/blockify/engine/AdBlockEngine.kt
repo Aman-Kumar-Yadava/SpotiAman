@@ -110,7 +110,40 @@ class AdBlockEngine(private val context: Context) {
         "audio-fa.scdn.co",
         "audio-ak.spotifycdn.com",
         "heads-fa.scdn.co",
-        "seektables.scdn.co"
+        "seektables.scdn.co",
+        "api-partner.spotify.com",
+        "clienttoken.spotify.com",
+        "login5.spotify.com",
+        "web-sdk.spotify.com",
+        "ap-gae2.spotify.com",
+        "ap-gew1.spotify.com",
+        "ap-gew4.spotify.com",
+        "ap-guc3.spotify.com",
+        "ap-gue1.spotify.com",
+        "widevine-proxy.appspot.com"
+    )
+
+    // Bare apex CDN domains that must never act as wildcard blockers (e.g. from bundled uBlock lists)
+    // because Spotify Web streams audio chunks, cover art, and DRM assets through their subdomains.
+    private val ignoredApexDomains = setOf(
+        "cloudfront.net",
+        "googleusercontent.com",
+        "akamaized.net",
+        "akamaihd.net",
+        "fastly.net",
+        "amazonaws.com",
+        "googleapis.com",
+        "gstatic.com",
+        "spotify.com",
+        "scdn.co",
+        "pscdn.co"
+    )
+
+    private val spotifyAdSubdomains = setOf(
+        "adstudio.spotify.com",
+        "audio-sp-ad.pscdn.co",
+        "ads.spotify.com",
+        "analytics.spotify.com"
     )
 
     suspend fun loadFilters(): Map<String, Int> = withContext(Dispatchers.IO) {
@@ -136,7 +169,7 @@ class AdBlockEngine(private val context: Context) {
         return try {
             context.assets.open(assetPath).bufferedReader().useLines { lines ->
                 lines.map { it.trim().lowercase() }
-                    .filter { it.isNotEmpty() && it.contains('.') }
+                    .filter { it.isNotEmpty() && it.contains('.') && !ignoredApexDomains.contains(it) }
                     .toHashSet()
             }
         } catch (_: Exception) {
@@ -277,10 +310,21 @@ class AdBlockEngine(private val context: Context) {
     }
 
     private fun isEssentialSpotifyHost(host: String): Boolean {
+        if (spotifyAdSubdomains.contains(host)) return false
+        if (host.contains("adclick") || host.contains("adeventtracker") || host.contains("audio-sp-ad")) {
+            return false
+        }
         if (essentialAllowDomains.contains(host)) return true
-        return host.endsWith(".scdn.co") ||
+        return host == "spotify.com" ||
+            host.endsWith(".spotify.com") ||
+            host.endsWith(".scdn.co") ||
+            host.endsWith(".pscdn.co") ||
             host.endsWith(".spotifycdn.com") ||
             host.endsWith(".spotifycdn.net") ||
+            (host.endsWith(".akamaized.net") && host.contains("spotify")) ||
+            (host.endsWith(".fastly.net") && host.contains("spotify")) ||
+            (host.endsWith(".cloudfront.net") && host.contains("spotify")) ||
+            host == "widevine-proxy.appspot.com" ||
             host == "accounts.google.com" ||
             host == "accounts.youtube.com" ||
             host == "ssl.gstatic.com" ||
@@ -468,20 +512,10 @@ class AdBlockEngine(private val context: Context) {
                     var panel = document.getElementById(SPOTIFY_PANEL_ID);
                     if (panel) {
                         if ((panel.textContent || '').indexOf(SPOTIFY_AD_BREAK_SNIPPET) !== -1) return true;
-                        if (panel.querySelector('[data-testid="ad-companion-card"]')) return true;
-                        if (panel.querySelector('[data-testid="ad-companion-card-tagline"]')) return true;
                         if (panel.querySelector('a[data-context-item-type="ad"]')) return true;
                     }
                     var npWidget = document.querySelector('[data-testid="now-playing-widget"]');
-                    if (npWidget) {
-                        var txt = (npWidget.textContent || '').toLowerCase();
-                        if (txt.indexOf('advertisement') !== -1 || txt.indexOf('learn more') !== -1) {
-                            if (npWidget.querySelector('a[data-context-item-type="ad"]') || txt === 'advertisement') {
-                                return true;
-                            }
-                        }
-                    }
-                    if (document.title && document.title.toLowerCase().indexOf('advertisement') !== -1) {
+                    if (npWidget && npWidget.querySelector('a[data-context-item-type="ad"]')) {
                         return true;
                     }
                     return false;

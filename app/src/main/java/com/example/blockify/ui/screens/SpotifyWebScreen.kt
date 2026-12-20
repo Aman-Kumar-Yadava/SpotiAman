@@ -523,10 +523,14 @@ fun SpotifyWebScreen(
                             val allowed = request.resources.filter {
                                 it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                             }
-                            if (allowed.isNotEmpty()) {
-                                request.grant(allowed.toTypedArray())
-                            } else {
-                                request.deny()
+                            post {
+                                runCatching {
+                                    if (allowed.isNotEmpty()) {
+                                        request.grant(allowed.toTypedArray())
+                                    } else {
+                                        request.deny()
+                                    }
+                                }
                             }
                         }
 
@@ -549,8 +553,15 @@ fun SpotifyWebScreen(
                         ): WebResourceResponse? {
                             val req = request ?: return null
                             if (req.isForMainFrame) return null
+                            // Never intercept CORS preflight (OPTIONS) or DRM license / playback API mutations (POST/PUT/DELETE)
+                            val method = req.method?.uppercase() ?: "GET"
+                            if (method != "GET" && method != "HEAD") return null
                             val reqUrl = req.url?.toString() ?: return null
-                            return currentViewModel.evaluateRequest(reqUrl, currentHostState)
+                            val originOrReferer = req.requestHeaders?.get("Origin")
+                                ?: req.requestHeaders?.get("Referer")
+                            val pageHost = originOrReferer?.let { AdBlockEngine.extractDisplayHost(it) }
+                                ?: currentHostState
+                            return currentViewModel.evaluateRequest(reqUrl, pageHost)
                         }
 
                         override fun shouldOverrideUrlLoading(
