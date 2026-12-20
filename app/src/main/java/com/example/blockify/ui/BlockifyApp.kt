@@ -70,6 +70,7 @@ import kotlin.math.roundToInt
 fun BlockifyApp(viewModel: BlockifyViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = LocalBlockifyPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val controller = remember { WebPlayerController() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -276,7 +277,17 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 onDeleteUserScript = viewModel::deleteUserScript,
                 onImportUserScript = { raw, name -> viewModel.importUserScriptFromText(raw, name) },
                 onToggleShieldOrb = viewModel::toggleShieldOrb,
-                onApplyCloakAlias = viewModel::applyCloakAlias,
+                onStageCloakAlias = viewModel::stageCloakAlias,
+                onStageCopiedApp = viewModel::stageCopiedAppCloak,
+                onRestartAndApplyCloak = {
+                    val activity = context as? android.app.Activity
+                    if (activity != null) {
+                        viewModel.restartAndApplyCloak(activity)
+                    } else {
+                        viewModel.showStatusMessage("Close and reopen the app to apply cloak")
+                    }
+                },
+                onRestoreDefaultCloak = viewModel::stageRestoreDefaultCloak,
                 onShowMessage = viewModel::showStatusMessage,
                 onNavigateBack = { controller.goBack() },
                 onReloadPage = { controller.reload() },

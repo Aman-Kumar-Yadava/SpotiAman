@@ -97,6 +97,9 @@ import com.example.blockify.ui.components.BlockifyUpdateNoticeCard
 import com.example.blockify.ui.theme.BlockifyAmber
 import com.example.blockify.ui.theme.LocalBlockifyPalette
 import com.example.blockify.util.CloakAlias
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.example.blockify.util.CloakManager
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,7 +128,10 @@ fun BlockifyPopupSheetContent(
     onDeleteUserScript: (String) -> Unit,
     onImportUserScript: (String, String?) -> Unit,
     onToggleShieldOrb: (Boolean) -> Unit,
-    onApplyCloakAlias: (CloakAlias) -> Unit,
+    onStageCloakAlias: (CloakAlias) -> Unit,
+    onStageCopiedApp: (String, String, Bitmap) -> Unit,
+    onRestartAndApplyCloak: () -> Unit,
+    onRestoreDefaultCloak: () -> Unit,
     onShowMessage: (String) -> Unit,
     onNavigateBack: () -> Unit,
     onReloadPage: () -> Unit,
@@ -135,7 +141,21 @@ fun BlockifyPopupSheetContent(
     onResetStats: () -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val palette = LocalBlockifyPalette.current
+    val activeCopiedIcon = remember(uiState.cloakedAppPackage, uiState.cloakedAppLabel) {
+        if (uiState.cloakedAppLabel.isNotBlank()) CloakManager.loadActiveCopiedIcon(context) else null
+    }
+    val activeAlias = remember(uiState.activeCloakId) {
+        CloakAlias.fromId(uiState.activeCloakId)
+    }
+    val headerTitle = if (uiState.cloakedAppLabel.isNotBlank()) {
+        uiState.cloakedAppLabel
+    } else if (activeAlias != CloakAlias.BLOCKIFY) {
+        activeAlias.label
+    } else {
+        stringResource(R.string.app_name)
+    }
 
     Column(
         modifier = Modifier
@@ -151,19 +171,31 @@ fun BlockifyPopupSheetContent(
                 .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(R.drawable.blockify_logo_mark),
-                contentDescription = stringResource(R.string.cd_blockify_logo),
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            )
+            if (activeCopiedIcon != null && !activeCopiedIcon.isRecycled) {
+                Image(
+                    bitmap = activeCopiedIcon.asImageBitmap(),
+                    contentDescription = headerTitle,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            } else {
+                Image(
+                    painter = painterResource(activeAlias.previewIconRes),
+                    contentDescription = headerTitle,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.app_name),
+                    text = headerTitle,
                     style = MaterialTheme.typography.titleLarge,
-                    color = palette.textPrimary
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -363,9 +395,16 @@ fun BlockifyPopupSheetContent(
 
                 PopupTab.CLOAK -> CloakTabContent(
                     activeCloakId = uiState.activeCloakId,
+                    pendingCloakId = uiState.pendingCloakId,
+                    cloakedAppPackage = uiState.cloakedAppPackage,
+                    cloakedAppLabel = uiState.cloakedAppLabel,
+                    pendingCloakedAppLabel = uiState.pendingCloakedAppLabel,
                     showShieldOrb = uiState.showShieldOrb,
                     onToggleShieldOrb = onToggleShieldOrb,
-                    onApplyCloakAlias = onApplyCloakAlias,
+                    onStageCloakAlias = onStageCloakAlias,
+                    onStageCopiedApp = onStageCopiedApp,
+                    onRestartAndApply = onRestartAndApplyCloak,
+                    onRestoreDefaultCloak = onRestoreDefaultCloak,
                     onShowMessage = onShowMessage
                 )
 

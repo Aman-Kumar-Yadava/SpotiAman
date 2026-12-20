@@ -132,6 +132,11 @@ data class BlockifyUiState(
     val elegantUi: Boolean = true,
     val showShieldOrb: Boolean = true,
     val activeCloakId: String = "blockify",
+    val pendingCloakId: String? = null,
+    val cloakedAppPackage: String = "",
+    val cloakedAppLabel: String = "",
+    val pendingCloakedAppPackage: String? = null,
+    val pendingCloakedAppLabel: String? = null,
     val selectedTheme: AppThemeId = AppThemeId.PIXEL,
     val isPlaying: Boolean = false,
     val nowPlayingTitle: String = "Spotify Web",
@@ -167,6 +172,9 @@ data class BlockifyUiState(
 
     val currentSiteBlockedCount: Int
         get() = spotifyRemovedCount
+
+    val hasPendingCloakChange: Boolean
+        get() = pendingCloakId != null || pendingCloakedAppPackage != null
 
     companion object {
         const val DEFAULT_SPOTIFY_URL = "https://open.spotify.com/"

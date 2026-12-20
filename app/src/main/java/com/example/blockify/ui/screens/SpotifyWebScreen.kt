@@ -3,10 +3,12 @@ package com.example.blockify.ui.screens
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.MediaDrm
 import android.net.Uri
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import java.util.UUID
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -32,12 +34,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -153,6 +157,23 @@ private class BlockifyJsBridge(
     }
 }
 
+private val WIDEVINE_UUID = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
+
+private const val NO_WIDEVINE_GUARD_JS = """
+(function() {
+  if (window.__blockifyWidevineGuarded) return;
+  window.__blockifyWidevineGuarded = true;
+  if (!navigator.requestMediaKeySystemAccess) return;
+  const orig = navigator.requestMediaKeySystemAccess.bind(navigator);
+  navigator.requestMediaKeySystemAccess = function(keySystem, configs) {
+    if (typeof keySystem === 'string' && keySystem.toLowerCase().indexOf('widevine') !== -1) {
+      return Promise.reject(new DOMException('Widevine DRM is not supported on this device.', 'NotSupportedError'));
+    }
+    return orig(keySystem, configs);
+  };
+})();
+"""
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SpotifyWebScreen(
@@ -173,6 +194,18 @@ fun SpotifyWebScreen(
     var oauthPopupWebView by remember { mutableStateOf<WebView?>(null) }
     var oauthTitle by remember { mutableStateOf("Sign in to Spotify") }
     var oauthProgress by remember { mutableIntStateOf(0) }
+
+    // Only treat Widevine as missing if MediaDrm cleanly reports false (never block if query throws)
+    val widevineConfirmedMissing = remember {
+        try {
+            !MediaDrm.isCryptoSchemeSupported(WIDEVINE_UUID)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+    var showDrmNotice by remember(widevineConfirmedMissing) {
+        mutableStateOf(widevineConfirmedMissing)
+    }
 
     fun safeBgColor(): Int = try {
         android.graphics.Color.parseColor(uiState.selectedTheme.bgHex)
@@ -215,7 +248,6 @@ fun SpotifyWebScreen(
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                databaseEnabled = true
                 javaScriptCanOpenWindowsAutomatically = true
                 setSupportMultipleWindows(true)
                 allowContentAccess = true
@@ -439,7 +471,6 @@ fun SpotifyWebScreen(
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
-                        databaseEnabled = true
                         mediaPlaybackRequiresUserGesture = false
                         javaScriptCanOpenWindowsAutomatically = true
                         setSupportMultipleWindows(true)
@@ -520,8 +551,12 @@ fun SpotifyWebScreen(
 
                         override fun onPermissionRequest(request: PermissionRequest?) {
                             request ?: return
-                            val allowed = request.resources.filter {
-                                it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                            val allowed = if (widevineConfirmedMissing) {
+                                emptyList()
+                            } else {
+                                request.resources.filter {
+                                    it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                                }
                             }
                             post {
                                 runCatching {
@@ -587,6 +622,9 @@ fun SpotifyWebScreen(
 
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
+                            if (widevineConfirmedMissing) {
+                                view?.evaluateJavascript(NO_WIDEVINE_GUARD_JS, null)
+                            }
                             if (!url.isNullOrBlank()) {
                                 currentViewModel.onPageStarted(url)
                                 val startJs = currentViewModel.getUserScriptInjectionJs(
@@ -838,6 +876,59 @@ fun SpotifyWebScreen(
                         modifier = Modifier.testTag("retry_load_button")
                     ) {
                         Text(stringResource(R.string.retry))
+                    }
+                }
+            }
+        }
+
+        if (widevineConfirmedMissing && showDrmNotice && oauthPopupWebView == null && uiState.pageError == null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .testTag("drm_notice_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = palette.surfaceElevated.copy(alpha = 0.96f),
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.drm_unavailable_title),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.drm_unavailable_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                    IconButton(
+                        onClick = { showDrmNotice = false },
+                        modifier = Modifier.testTag("drm_notice_dismiss_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cd_dismiss_drm_notice),
+                            tint = palette.textSecondary
+                        )
                     }
                 }
             }

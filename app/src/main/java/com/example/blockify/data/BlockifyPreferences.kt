@@ -28,6 +28,11 @@ data class StoredSettings(
     val elegantUi: Boolean = true,
     val showShieldOrb: Boolean = true,
     val activeCloakId: String = "blockify",
+    val pendingCloakId: String? = null,
+    val cloakedAppPackage: String = "",
+    val cloakedAppLabel: String = "",
+    val pendingCloakedAppPackage: String? = null,
+    val pendingCloakedAppLabel: String? = null,
     val selectedThemeId: String = AppThemeId.PIXEL.id,
     val enabledRulesets: Set<String> = BlockifyUiState.DEFAULT_RULESET_IDS,
     val exceptions: Set<String> = emptySet(),
@@ -53,6 +58,11 @@ class BlockifyPreferences(private val context: Context) {
         val ELEGANT_UI = booleanPreferencesKey("elegant_ui")
         val SHOW_SHIELD_ORB = booleanPreferencesKey("show_shield_orb")
         val ACTIVE_CLOAK_ID = stringPreferencesKey("active_cloak_id")
+        val PENDING_CLOAK_ID = stringPreferencesKey("pending_cloak_id")
+        val CLOAKED_APP_PKG = stringPreferencesKey("cloaked_app_pkg")
+        val CLOAKED_APP_LABEL = stringPreferencesKey("cloaked_app_label")
+        val PENDING_CLOAKED_APP_PKG = stringPreferencesKey("pending_cloaked_app_pkg")
+        val PENDING_CLOAKED_APP_LABEL = stringPreferencesKey("pending_cloaked_app_label")
         val SELECTED_THEME = stringPreferencesKey("selected_theme")
         val ENABLED_RULESETS = stringSetPreferencesKey("enabled_rulesets")
         val EXCEPTIONS = stringSetPreferencesKey("exceptions")
@@ -77,6 +87,11 @@ class BlockifyPreferences(private val context: Context) {
             elegantUi = prefs[Keys.ELEGANT_UI] ?: true,
             showShieldOrb = prefs[Keys.SHOW_SHIELD_ORB] ?: true,
             activeCloakId = prefs[Keys.ACTIVE_CLOAK_ID] ?: "blockify",
+            pendingCloakId = prefs[Keys.PENDING_CLOAK_ID]?.ifBlank { null },
+            cloakedAppPackage = prefs[Keys.CLOAKED_APP_PKG] ?: "",
+            cloakedAppLabel = prefs[Keys.CLOAKED_APP_LABEL] ?: "",
+            pendingCloakedAppPackage = prefs[Keys.PENDING_CLOAKED_APP_PKG]?.ifBlank { null },
+            pendingCloakedAppLabel = prefs[Keys.PENDING_CLOAKED_APP_LABEL]?.ifBlank { null },
             selectedThemeId = prefs[Keys.SELECTED_THEME] ?: AppThemeId.PIXEL.id,
             enabledRulesets = prefs[Keys.ENABLED_RULESETS] ?: BlockifyUiState.DEFAULT_RULESET_IDS,
             exceptions = prefs[Keys.EXCEPTIONS] ?: emptySet(),
@@ -139,6 +154,45 @@ class BlockifyPreferences(private val context: Context) {
 
     suspend fun setActiveCloakId(cloakId: String) {
         context.blockifyDataStore.edit { it[Keys.ACTIVE_CLOAK_ID] = cloakId }
+    }
+
+    suspend fun setPendingCloakAlias(cloakId: String) {
+        context.blockifyDataStore.edit { prefs ->
+            prefs[Keys.PENDING_CLOAK_ID] = cloakId
+            prefs.remove(Keys.PENDING_CLOAKED_APP_PKG)
+            prefs.remove(Keys.PENDING_CLOAKED_APP_LABEL)
+        }
+    }
+
+    suspend fun setPendingCopiedApp(packageName: String, label: String) {
+        context.blockifyDataStore.edit { prefs ->
+            prefs[Keys.PENDING_CLOAKED_APP_PKG] = packageName
+            prefs[Keys.PENDING_CLOAKED_APP_LABEL] = label
+            prefs.remove(Keys.PENDING_CLOAK_ID)
+        }
+    }
+
+    suspend fun commitPendingCloak(
+        activeCloakId: String,
+        copiedPackage: String,
+        copiedLabel: String
+    ) {
+        context.blockifyDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_CLOAK_ID] = activeCloakId
+            prefs[Keys.CLOAKED_APP_PKG] = copiedPackage
+            prefs[Keys.CLOAKED_APP_LABEL] = copiedLabel
+            prefs.remove(Keys.PENDING_CLOAK_ID)
+            prefs.remove(Keys.PENDING_CLOAKED_APP_PKG)
+            prefs.remove(Keys.PENDING_CLOAKED_APP_LABEL)
+        }
+    }
+
+    suspend fun clearCloakToDefault() {
+        context.blockifyDataStore.edit { prefs ->
+            prefs[Keys.PENDING_CLOAK_ID] = "blockify"
+            prefs[Keys.PENDING_CLOAKED_APP_PKG] = ""
+            prefs[Keys.PENDING_CLOAKED_APP_LABEL] = ""
+        }
     }
 
     suspend fun setSelectedTheme(theme: AppThemeId) {

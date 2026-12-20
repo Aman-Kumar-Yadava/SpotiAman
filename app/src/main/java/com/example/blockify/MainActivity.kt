@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        viewModel.applyPendingCloakOnStart(this)
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             BlockifyTheme(themeId = uiState.selectedTheme) {

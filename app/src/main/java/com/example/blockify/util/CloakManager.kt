@@ -1,5 +1,7 @@
 package com.example.blockify.util
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -7,13 +9,18 @@ import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
+import android.os.Build
 import com.example.blockify.MainActivity
 import com.example.blockify.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.system.exitProcess
 
 enum class CloakAlias(
     val id: String,
@@ -73,6 +80,9 @@ data class InstalledAppEntry(
 
 object CloakManager {
 
+    private const val ACTIVE_ICON_FILE = "cloaked_icon.png"
+    private const val PENDING_ICON_FILE = "cloaked_icon_pending.png"
+
     /**
      * Switches the real launcher icon & name via <activity-alias> entries.
      * Always enables the target alias FIRST and verifies it succeeded before disabling any others,
@@ -117,6 +127,106 @@ object CloakManager {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Saves a copied installed app's crisp 192px icon as pending so it applies on next restart. */
+    fun savePendingCopiedIcon(context: Context, packageName: String, fallbackBitmap: Bitmap): Boolean {
+        return try {
+            val bmp = try {
+                val appIcon = context.packageManager.getApplicationIcon(packageName)
+                drawableToBitmap(appIcon, 192) ?: fallbackBitmap
+            } catch (_: Throwable) {
+                fallbackBitmap
+            }
+            if (bmp.isRecycled) return false
+            val file = File(context.filesDir, PENDING_ICON_FILE)
+            FileOutputStream(file).use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Promotes pending copied icon PNG into the active icon PNG upon restart. */
+    fun promotePendingIcon(context: Context) {
+        try {
+            val pending = File(context.filesDir, PENDING_ICON_FILE)
+            val active = File(context.filesDir, ACTIVE_ICON_FILE)
+            if (pending.exists()) {
+                pending.copyTo(active, overwrite = true)
+                pending.delete()
+            }
+        } catch (_: Exception) {
+            // Safe ignore
+        }
+    }
+
+    /** Loads the active copied app icon bitmap persisted in internal storage (if any). */
+    fun loadActiveCopiedIcon(context: Context): Bitmap? {
+        return try {
+            val active = File(context.filesDir, ACTIVE_ICON_FILE)
+            if (!active.exists()) return null
+            BitmapFactory.decodeFile(active.absolutePath)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Removes persisted copied icon files when restoring default Blockify identity. */
+    fun clearCopiedIcons(context: Context) {
+        runCatching { File(context.filesDir, ACTIVE_ICON_FILE).delete() }
+        runCatching { File(context.filesDir, PENDING_ICON_FILE).delete() }
+    }
+
+    /** Renders a built-in CloakAlias icon (supports both PNG and vector drawables) as a Bitmap. */
+    fun loadAliasIconBitmap(context: Context, alias: CloakAlias): Bitmap? {
+        return try {
+            val drawable = androidx.core.content.ContextCompat.getDrawable(context, alias.previewIconRes)
+                ?: return null
+            drawableToBitmap(drawable, 128)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Updates Android's Recent Apps / App Switcher icon & title dynamically so the app
+     * wears the applied cloak name and copied app icon immediately after restart.
+     */
+    @Suppress("DEPRECATION")
+    fun applyTaskDescription(activity: Activity, label: String, iconBitmap: Bitmap?) {
+        try {
+            val safeLabel = label.trim().ifBlank { activity.getString(R.string.app_name) }
+            val safeIcon = iconBitmap?.takeIf { !it.isRecycled }
+            val taskDesc = ActivityManager.TaskDescription(safeLabel, safeIcon)
+            activity.setTaskDescription(taskDesc)
+        } catch (_: Exception) {
+            // Graceful no-op on OEM ROMs restricting TaskDescription customization
+        }
+    }
+
+    /**
+     * Cleanly restarts the app launching the newly active launcher alias so the updated
+     * launcher icon, name, and Recents task description take effect immediately.
+     */
+    fun restartApp(activity: Activity, targetAlias: CloakAlias) {
+        try {
+            val relaunch = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                component = ComponentName(activity.packageName, targetAlias.aliasClassName)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            activity.startActivity(relaunch)
+        } catch (_: Exception) {
+            val fallback = Intent(activity, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            runCatching { activity.startActivity(fallback) }
+        }
+        activity.finishAffinity()
+        exitProcess(0)
     }
 
     /**
@@ -177,7 +287,6 @@ object CloakManager {
                 return
             }
 
-            // Re-render crisp 192px icon directly from the target app when pinning; fallback to cached thumbnail
             val pinBitmap = try {
                 val appIcon = context.packageManager.getApplicationIcon(packageName)
                 drawableToBitmap(appIcon, 192) ?: fallbackBitmap

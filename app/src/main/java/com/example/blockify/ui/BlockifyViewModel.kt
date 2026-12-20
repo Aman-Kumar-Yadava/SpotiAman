@@ -1,9 +1,13 @@
 package com.example.blockify.ui
 
+import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.webkit.WebResourceResponse
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.first
 import com.example.blockify.data.AppThemeId
 import com.example.blockify.data.BlockedEvent
 import com.example.blockify.data.BlockifyPreferences
@@ -64,6 +68,11 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                         elegantUi = stored.elegantUi,
                         showShieldOrb = stored.showShieldOrb,
                         activeCloakId = stored.activeCloakId,
+                        pendingCloakId = stored.pendingCloakId,
+                        cloakedAppPackage = stored.cloakedAppPackage,
+                        cloakedAppLabel = stored.cloakedAppLabel,
+                        pendingCloakedAppPackage = stored.pendingCloakedAppPackage,
+                        pendingCloakedAppLabel = stored.pendingCloakedAppLabel,
                         selectedTheme = AppThemeId.fromId(stored.selectedThemeId),
                         enabledRulesets = stored.enabledRulesets,
                         exceptions = stored.exceptions,
@@ -452,17 +461,137 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun applyCloakAlias(alias: CloakAlias) {
+    fun stageCloakAlias(alias: CloakAlias) {
         viewModelScope.launch {
-            val applied = CloakManager.applyLauncherCloak(getApplication(), alias)
-            if (applied) {
-                _uiState.update { it.copy(activeCloakId = alias.id) }
-                preferences.setActiveCloakId(alias.id)
-                showToast("Launcher icon changed to ${alias.label}")
-            } else {
-                showToast("Could not switch launcher icon on this device")
+            preferences.setPendingCloakAlias(alias.id)
+            _uiState.update {
+                it.copy(
+                    pendingCloakId = alias.id,
+                    pendingCloakedAppPackage = null,
+                    pendingCloakedAppLabel = null
+                )
             }
         }
+    }
+
+    fun stageCopiedAppCloak(packageName: String, label: String, fallbackBitmap: Bitmap) {
+        val cleanLabel = label.trim().ifBlank { "App" }
+        viewModelScope.launch {
+            CloakManager.savePendingCopiedIcon(getApplication(), packageName, fallbackBitmap)
+            preferences.setPendingCopiedApp(packageName, cleanLabel)
+            _uiState.update {
+                it.copy(
+                    pendingCloakedAppPackage = packageName,
+                    pendingCloakedAppLabel = cleanLabel,
+                    pendingCloakId = null
+                )
+            }
+        }
+    }
+
+    fun stageRestoreDefaultCloak() {
+        stageCloakAlias(CloakAlias.BLOCKIFY)
+    }
+
+    /**
+     * Applies any staged cloak icon/name automatically on next cold start (if the user tapped Later)
+     * and updates Android's Recent Apps TaskDescription so the active cloak stays visible.
+     */
+    fun applyPendingCloakOnStart(activity: Activity) {
+        viewModelScope.launch {
+            val stored = try {
+                preferences.settingsFlow.first()
+            } catch (_: Exception) {
+                return@launch
+            }
+            val app = getApplication<Application>()
+            val pendingAliasId = stored.pendingCloakId
+            val pendingPkg = stored.pendingCloakedAppPackage
+            val pendingLabel = stored.pendingCloakedAppLabel
+
+            when {
+                pendingAliasId != null -> {
+                    val target = CloakAlias.fromId(pendingAliasId)
+                    val ok = CloakManager.applyLauncherCloak(app, target)
+                    val finalAliasId = if (ok) target.id else stored.activeCloakId
+                    CloakManager.clearCopiedIcons(app)
+                    preferences.commitPendingCloak(
+                        activeCloakId = finalAliasId,
+                        copiedPackage = "",
+                        copiedLabel = ""
+                    )
+                    applyTaskDescForAlias(activity, CloakAlias.fromId(finalAliasId))
+                    showToast(
+                        if (ok) "Cloak applied: ${target.label}"
+                        else "Could not change launcher icon on this device"
+                    )
+                }
+                pendingPkg != null -> {
+                    CloakManager.promotePendingIcon(app)
+                    val finalLabel = pendingLabel?.ifBlank { "App" } ?: "App"
+                    preferences.commitPendingCloak(
+                        activeCloakId = stored.activeCloakId,
+                        copiedPackage = pendingPkg,
+                        copiedLabel = finalLabel
+                    )
+                    val icon = CloakManager.loadActiveCopiedIcon(app)
+                    CloakManager.applyTaskDescription(activity, finalLabel, icon)
+                    showToast("Applied cloak: $finalLabel")
+                }
+                stored.cloakedAppLabel.isNotBlank() -> {
+                    val icon = CloakManager.loadActiveCopiedIcon(app)
+                    CloakManager.applyTaskDescription(activity, stored.cloakedAppLabel, icon)
+                }
+                stored.activeCloakId != CloakAlias.BLOCKIFY.id -> {
+                    applyTaskDescForAlias(activity, CloakAlias.fromId(stored.activeCloakId))
+                }
+            }
+        }
+    }
+
+    /** Commits staged cloak immediately (icon + label + alias) and restarts the app cleanly. */
+    fun restartAndApplyCloak(activity: Activity) {
+        viewModelScope.launch {
+            val stored = try {
+                preferences.settingsFlow.first()
+            } catch (_: Exception) {
+                return@launch
+            }
+            val app = getApplication<Application>()
+            val pendingAliasId = stored.pendingCloakId
+            val pendingPkg = stored.pendingCloakedAppPackage
+            val pendingLabel = stored.pendingCloakedAppLabel
+
+            var targetAlias = CloakAlias.fromId(stored.activeCloakId)
+            when {
+                pendingAliasId != null -> {
+                    val desired = CloakAlias.fromId(pendingAliasId)
+                    val ok = CloakManager.applyLauncherCloak(app, desired)
+                    targetAlias = if (ok) desired else targetAlias
+                    CloakManager.clearCopiedIcons(app)
+                    preferences.commitPendingCloak(
+                        activeCloakId = targetAlias.id,
+                        copiedPackage = "",
+                        copiedLabel = ""
+                    )
+                }
+                pendingPkg != null -> {
+                    CloakManager.promotePendingIcon(app)
+                    val finalLabel = pendingLabel?.ifBlank { "App" } ?: "App"
+                    preferences.commitPendingCloak(
+                        activeCloakId = targetAlias.id,
+                        copiedPackage = pendingPkg,
+                        copiedLabel = finalLabel
+                    )
+                }
+            }
+            CloakManager.restartApp(activity, targetAlias)
+        }
+    }
+
+    private fun applyTaskDescForAlias(activity: Activity, alias: CloakAlias) {
+        val icon = CloakManager.loadAliasIconBitmap(activity, alias)
+        CloakManager.applyTaskDescription(activity, alias.label, icon)
     }
 
     fun showStatusMessage(message: String) {

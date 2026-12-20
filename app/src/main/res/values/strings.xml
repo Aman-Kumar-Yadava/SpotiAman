@@ -80,4 +80,7 @@
     <string name="cloak_clock">Clock</string>
     <string name="cloak_files">Files</string>
     <string name="cloak_weather">Weather</string>
+    <string name="drm_unavailable_title">Widevine DRM unavailable</string>
+    <string name="drm_unavailable_body">This device or emulator lacks Widevine DRM, so protected Spotify Web audio cannot play here.</string>
+    <string name="cd_dismiss_drm_notice">Dismiss DRM notice</string>
 </resources>
