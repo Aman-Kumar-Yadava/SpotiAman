@@ -6,6 +6,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.blockify.ui.BlockifyApp
 import com.example.blockify.ui.BlockifyViewModel
 import com.example.blockify.ui.theme.BlockifyTheme
@@ -21,7 +23,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            BlockifyTheme {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            BlockifyTheme(themeId = uiState.selectedTheme) {
                 BlockifyApp(viewModel = viewModel)
             }
         }

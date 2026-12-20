@@ -56,23 +56,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.blockify.R
-import com.example.blockify.ui.theme.BlockifyBorder
-import com.example.blockify.ui.theme.BlockifyBorderSubtle
-import com.example.blockify.ui.theme.BlockifyGlowYellow
-import com.example.blockify.ui.theme.BlockifyMint
-import com.example.blockify.ui.theme.BlockifyObsidian
-import com.example.blockify.ui.theme.BlockifySurfaceElevated
-import com.example.blockify.ui.theme.BlockifySurfaceHigh
-import com.example.blockify.ui.theme.BlockifyTeal
-import com.example.blockify.ui.theme.BlockifyTextMuted
-import com.example.blockify.ui.theme.BlockifyTextPrimary
-import com.example.blockify.ui.theme.BlockifyTextSecondary
 import com.example.blockify.ui.theme.BlockifyTrackOff
+import com.example.blockify.ui.theme.LocalBlockifyPalette
 import java.text.NumberFormat
 
 /**
- * Native Compose recreation of Blockify's signature gradient toggle switch from popup.css
- * (#43C6AC -> #F8FFAE when enabled, crisp 48.dp minimum touch target).
+ * Theme-aware gradient toggle switch styled dynamically from LocalBlockifyPalette.
  */
 @Composable
 fun BlockifyToggleSwitch(
@@ -82,6 +71,7 @@ fun BlockifyToggleSwitch(
     enabled: Boolean = true,
     testTag: String? = null
 ) {
+    val palette = LocalBlockifyPalette.current
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 24.dp else 0.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -106,7 +96,7 @@ fun BlockifyToggleSwitch(
         contentAlignment = Alignment.Center
     ) {
         val trackBrush = if (checked && enabled) {
-            Brush.horizontalGradient(listOf(BlockifyTeal, BlockifyGlowYellow))
+            Brush.horizontalGradient(listOf(palette.primary, palette.toggleEnd))
         } else {
             Brush.horizontalGradient(
                 listOf(
@@ -151,17 +141,19 @@ fun BlockifyToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    accentColor: Color = BlockifyMint,
+    accentColor: Color = LocalBlockifyPalette.current.primary,
     switchTestTag: String? = null,
     onTitleClick: (() -> Unit)? = null
 ) {
+    val palette = LocalBlockifyPalette.current
+    val shape = RoundedCornerShape((palette.cardRadius - 4.dp).coerceAtLeast(12.dp))
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = BlockifySurfaceElevated.copy(alpha = if (enabled) 0.92f else 0.55f),
+        shape = shape,
+        color = palette.surfaceElevated.copy(alpha = if (enabled) 0.92f else 0.55f),
         border = BorderStroke(
             width = 1.dp,
-            color = if (checked && enabled) accentColor.copy(alpha = 0.35f) else BlockifyBorderSubtle
+            color = if (checked && enabled) accentColor.copy(alpha = 0.35f) else palette.borderSubtle
         )
     ) {
         Row(
@@ -183,7 +175,7 @@ fun BlockifyToggleRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (checked && enabled) accentColor else BlockifyTextMuted,
+                    tint = if (checked && enabled) accentColor else palette.textMuted,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -198,7 +190,7 @@ fun BlockifyToggleRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (enabled) BlockifyTextPrimary else BlockifyTextMuted,
+                    color = if (enabled) palette.textPrimary else palette.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -207,7 +199,7 @@ fun BlockifyToggleRow(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = BlockifyTextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -228,17 +220,18 @@ fun BlockifyToggleRow(
 fun BlockifyCounterPill(
     label: String,
     count: Int,
-    accent: Color = BlockifyMint,
+    accent: Color = LocalBlockifyPalette.current.primary,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalBlockifyPalette.current
     val formatted = remember(count) {
         NumberFormat.getIntegerInstance().format(count)
     }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = BlockifySurfaceHigh.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, BlockifyBorderSubtle)
+        shape = RoundedCornerShape((palette.cardRadius - 4.dp).coerceAtLeast(12.dp)),
+        color = palette.surfaceHigh.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, palette.borderSubtle)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -247,7 +240,7 @@ fun BlockifyCounterPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = BlockifyTextSecondary,
+                color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -274,17 +267,19 @@ fun BlockifyUpdateNoticeCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalBlockifyPalette.current
+    val shape = RoundedCornerShape((palette.cardRadius - 4.dp).coerceAtLeast(12.dp))
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, BlockifyBorder)
+        border = BorderStroke(1.dp, palette.border)
     ) {
         Box(
             modifier = Modifier
                 .background(
                     Brush.horizontalGradient(
-                        listOf(BlockifyMint.copy(alpha = 0.14f), BlockifySurfaceElevated)
+                        listOf(palette.primary.copy(alpha = 0.14f), palette.surfaceElevated)
                     )
                 )
                 .padding(14.dp)
@@ -299,7 +294,7 @@ fun BlockifyUpdateNoticeCard(
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    tint = BlockifyTextSecondary,
+                    tint = palette.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -311,28 +306,28 @@ fun BlockifyUpdateNoticeCard(
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = BlockifyMint,
+                        tint = palette.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = stringResource(R.string.update_notice_title),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = BlockifyTextPrimary
+                        color = palette.textPrimary
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.update_notice_body),
                     style = MaterialTheme.typography.bodySmall,
-                    color = BlockifyTextSecondary
+                    color = palette.textSecondary
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onLearnMore,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BlockifyMint,
-                            contentColor = BlockifyObsidian
+                            containerColor = palette.primary,
+                            contentColor = palette.bg
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("update_notice_details")
@@ -348,7 +343,7 @@ fun BlockifyUpdateNoticeCard(
                     ) {
                         Text(
                             text = stringResource(R.string.close),
-                            color = BlockifyTextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -363,13 +358,14 @@ fun RateUsDialog(
     onSubmit: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val palette = LocalBlockifyPalette.current
     var selected by remember(initialRating) { mutableIntStateOf(initialRating) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BlockifySurfaceElevated,
-        titleContentColor = BlockifyTextPrimary,
-        textContentColor = BlockifyTextSecondary,
+        containerColor = palette.surfaceElevated,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         title = {
             Text(
                 text = stringResource(R.string.rate_title),
@@ -398,7 +394,7 @@ fun RateUsDialog(
                             Icon(
                                 imageVector = if (star <= selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
                                 contentDescription = stringResource(R.string.cd_star_rating, star),
-                                tint = if (star <= selected) BlockifyGlowYellow else BlockifyTextMuted,
+                                tint = if (star <= selected) palette.toggleEnd else palette.textMuted,
                                 modifier = Modifier.size(30.dp)
                             )
                         }
@@ -411,8 +407,8 @@ fun RateUsDialog(
                 onClick = { if (selected > 0) onSubmit(selected) else onDismiss() },
                 enabled = selected > 0,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = BlockifyMint,
-                    contentColor = BlockifyObsidian
+                    containerColor = palette.primary,
+                    contentColor = palette.bg
                 ),
                 modifier = Modifier.testTag("rate_submit_button")
             ) {
@@ -421,7 +417,7 @@ fun RateUsDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close), color = BlockifyTextSecondary)
+                Text(stringResource(R.string.close), color = palette.textSecondary)
             }
         }
     )

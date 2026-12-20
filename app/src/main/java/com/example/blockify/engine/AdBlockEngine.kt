@@ -3,6 +3,7 @@ package com.example.blockify.engine
 import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceResponse
+import com.example.blockify.data.AppThemeId
 import com.example.blockify.data.BlockifyUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +31,7 @@ data class BlockDecision(
  * - Loads bundled domain lists extracted from rules.json, ublock-filters, easylist, easyprivacy, pgl, urlhaus-full.
  * - Preserves essential Spotify streaming & login domains (spclient.wg.spotify.com, open.spotify.com, scdn.co, etc.).
  * - Returns bundled silent noop media/script assets (noop-1s.mp4, noop-0.1s.mp3, noop.js, noop.css, noop.html).
- * - Supplies ported content_script.js mutify() + styles.css / yt.css cosmetic injection scripts.
+ * - Supplies ported content_script.js mutify() + styles.css cosmetic & live theme injection scripts.
  */
 class AdBlockEngine(private val context: Context) {
 
@@ -52,7 +53,7 @@ class AdBlockEngine(private val context: Context) {
     @Volatile
     private var loaded: Boolean = false
 
-    // Exact core Spotify/YouTube rules ported from Blockify's rules.json and background_yt.js
+    // Core Spotify rules ported from Blockify's rules.json
     private val coreSpotifyAdDomains = setOf(
         "2mdn.net",
         "amillionads.com",
@@ -77,10 +78,6 @@ class AdBlockEngine(private val context: Context) {
 
     private val coreUrlPatterns = listOf(
         "/pagead/",
-        "/youtubei/v1/player/ad_break",
-        "/get_midroll_",
-        "get_video_info?*=adunit",
-        "adunit&",
         "/api/adserver/",
         "/ad-logic/",
         "/ads/audio",
@@ -181,7 +178,7 @@ class AdBlockEngine(private val context: Context) {
 
         val kind = detectNoopKind(lowerUrl)
 
-        // 1. Core Spotify & YouTube Rules (ruleset_0)
+        // 1. Core Spotify Rules (ruleset_0)
         if (enabledRulesets.contains(BlockifyUiState.RULESET_CORE)) {
             if (matchesDomainSet(reqHost, coreSpotifyAdDomains)) {
                 return BlockDecision(true, reqHost, "Core Spotify Rule", kind)
@@ -303,46 +300,151 @@ class AdBlockEngine(private val context: Context) {
     }
 
     /**
-     * Ported from Blockify content_script.js (mutify) + styles.css.
+     * Ported from Blockify content_script.js (mutify) + styles.css + Elegant Mobile UI tuning
+     * + live MediaSession metadata bridge & remote commands for Notification Player & Widgets.
      * Strictly local — zero external telemetry or Sentry calls.
      */
-    fun getSpotifyInjectionJs(autoMute: Boolean, cosmetic: Boolean): String {
+    fun getSpotifyInjectionJs(
+        autoMute: Boolean,
+        cosmetic: Boolean,
+        elegantUi: Boolean = true,
+        theme: AppThemeId = AppThemeId.PIXEL
+    ): String {
         val cssFlag = if (cosmetic) "true" else "false"
         val muteFlag = if (autoMute) "true" else "false"
+        val uiFlag = if (elegantUi) "true" else "false"
+        val accentTint08 = hexToRgba(theme.accentHex, 0.08)
+        val accentTint14 = hexToRgba(theme.accentHex, 0.14)
+        val accentTint16 = hexToRgba(theme.accentHex, 0.16)
+        val accentTint25 = hexToRgba(theme.accentHex, 0.25)
+        val accentTint32 = hexToRgba(theme.accentHex, 0.32)
+        val surfaceElev92 = hexToRgba(theme.surfaceElevatedHex, 0.92)
+        val bg98 = hexToRgba(theme.bgHex, 0.98)
+        val cardRadiusPx = when (theme) {
+            AppThemeId.PIXEL -> 14
+            AppThemeId.ONE_UI_9 -> 16
+            AppThemeId.COLOR_OS_17 -> 12
+            AppThemeId.XIAOMI -> 10
+        }
         return """
             (function() {
-                if (window.__blockifyAndroidInstalled) {
-                    window.__blockifyAutoMute = $muteFlag;
-                    window.__blockifyCosmetic = $cssFlag;
-                    return;
-                }
-                window.__blockifyAndroidInstalled = true;
                 window.__blockifyAutoMute = $muteFlag;
                 window.__blockifyCosmetic = $cssFlag;
+                window.__blockifyElegantUi = $uiFlag;
+                window.__blockifyThemeId = '${theme.id}';
 
                 function applySpotifyCss() {
                     var existing = document.getElementById('blockify-spotify-css');
                     if (!window.__blockifyCosmetic) {
                         if (existing) existing.remove();
-                        return;
+                    } else if (!existing) {
+                        var style = document.createElement('style');
+                        style.id = 'blockify-spotify-css';
+                        style.textContent = `
+                            button[title="Upgrade to Premium"],
+                            button[aria-label="Upgrade to Premium"],
+                            a[href="/download"],
+                            [data-testid="ad-companion-card"],
+                            [data-testid="ad-companion-card-tagline"],
+                            [data-testid="home-ad-banner"],
+                            .notistack-CollapseWrapper {
+                                display: none !important;
+                            }
+                        `;
+                        (document.head || document.documentElement).appendChild(style);
                     }
-                    if (existing) return;
-                    var style = document.createElement('style');
-                    style.id = 'blockify-spotify-css';
-                    style.textContent = `
-                        button[title="Upgrade to Premium"],
-                        button[aria-label="Upgrade to Premium"],
-                        a[href="/download"],
-                        [data-testid="ad-companion-card"],
-                        [data-testid="ad-companion-card-tagline"],
-                        .notistack-CollapseWrapper {
-                            display: none !important;
+
+                    // Dynamic theme styling for Spotify Web (Pixel / One UI 9 / ColorOS 17 / Xiaomi)
+                    var elegantEl = document.getElementById('blockify-elegant-ui');
+                    if (!window.__blockifyElegantUi) {
+                        if (elegantEl) elegantEl.remove();
+                    } else {
+                        var vp = document.querySelector('meta[name="viewport"]');
+                        if (!vp) {
+                            vp = document.createElement('meta');
+                            vp.name = 'viewport';
+                            (document.head || document.documentElement).appendChild(vp);
                         }
-                    `;
-                    (document.head || document.documentElement).appendChild(style);
+                        vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.5, viewport-fit=cover');
+
+                        if (!elegantEl) {
+                            elegantEl = document.createElement('style');
+                            elegantEl.id = 'blockify-elegant-ui';
+                            (document.head || document.documentElement).appendChild(elegantEl);
+                        }
+                        var targetCss = `
+                            :root {
+                                --background-base: ${theme.bgHex} !important;
+                                --background-highlight: ${theme.surfaceElevatedHex} !important;
+                                --background-press: ${theme.surfaceHighHex} !important;
+                                --background-elevated-base: ${theme.surfaceHex} !important;
+                                --background-elevated-highlight: ${theme.surfaceHighHex} !important;
+                                --background-tinted-base: $accentTint08 !important;
+                                --background-tinted-highlight: $accentTint14 !important;
+                                --text-bright-accent: ${theme.accentHex} !important;
+                                --essential-bright-accent: ${theme.accentHex} !important;
+                                --essential-positive: ${theme.accentHex} !important;
+                            }
+                            html, body {
+                                background-color: ${theme.bgHex} !important;
+                                -webkit-tap-highlight-color: transparent !important;
+                                overscroll-behavior-y: contain !important;
+                            }
+                            [data-testid="now-playing-bar"],
+                            footer[data-testid="now-playing-bar"] {
+                                background: linear-gradient(180deg, $surfaceElev92, $bg98) !important;
+                                backdrop-filter: blur(18px) !important;
+                                border-top: 1px solid $accentTint16 !important;
+                            }
+                            [data-testid="cover-art-image"],
+                            [data-testid="now-playing-widget"] img {
+                                border-radius: ${cardRadiusPx}px !important;
+                            }
+                            [data-testid="control-button-playpause"] {
+                                box-shadow: 0 4px 14px $accentTint25 !important;
+                            }
+                            [data-testid="global-nav-bar"] a[href="/download"],
+                            [data-testid="signup-bar"],
+                            [data-testid="footer-div"] {
+                                display: none !important;
+                            }
+                            ::-webkit-scrollbar { width: 4px !important; height: 4px !important; }
+                            ::-webkit-scrollbar-thumb { background: $accentTint32 !important; border-radius: 99px !important; }
+                            ::-webkit-scrollbar-track { background: transparent !important; }
+                        `;
+                        if (elegantEl.textContent !== targetCss) {
+                            elegantEl.textContent = targetCss;
+                        }
+                    }
                 }
 
+                // Expose remote playback commands for Android Notification Player & 5 Home Widgets
+                window.__blockifyCmd = function(cmd, value) {
+                    try {
+                        if (cmd === 'toggle') {
+                            var btn = document.querySelector('[data-testid="control-button-playpause"]');
+                            if (btn) { btn.click(); return; }
+                            var m = document.querySelector('audio, video');
+                            if (m) { if (m.paused) m.play(); else m.pause(); }
+                        } else if (cmd === 'next') {
+                            var n = document.querySelector('[data-testid="control-button-skip-forward"]');
+                            if (n) n.click();
+                        } else if (cmd === 'prev') {
+                            var p = document.querySelector('[data-testid="control-button-skip-back"]');
+                            if (p) p.click();
+                        } else if (cmd === 'seek' && typeof value === 'number') {
+                            var media = document.querySelector('audio, video');
+                            if (media && isFinite(media.duration) && media.duration > 0) {
+                                media.currentTime = Math.min(media.duration, Math.max(0, value / 1000));
+                            }
+                        }
+                    } catch (e) {}
+                };
+
                 applySpotifyCss();
+
+                if (window.__blockifyAndroidInstalled) return;
+                window.__blockifyAndroidInstalled = true;
 
                 // Port of Blockify content_script.js mutify() detector
                 var SPOTIFY_PANEL_ID = 'Desktop_PanelContainer_Id';
@@ -358,7 +460,6 @@ class AdBlockEngine(private val context: Context) {
                         if (panel.querySelector('[data-testid="ad-companion-card-tagline"]')) return true;
                         if (panel.querySelector('a[data-context-item-type="ad"]')) return true;
                     }
-                    // Extra safety check for Now Playing bar ad indicators on Spotify Web
                     var npWidget = document.querySelector('[data-testid="now-playing-widget"]');
                     if (npWidget) {
                         var txt = (npWidget.textContent || '').toLowerCase();
@@ -381,8 +482,85 @@ class AdBlockEngine(private val context: Context) {
                     }
                 }
 
+                function parseTimeToMs(str) {
+                    if (!str) return 0;
+                    var parts = str.trim().split(':').map(Number);
+                    if (parts.some(isNaN)) return 0;
+                    if (parts.length === 2) return (parts[0] * 60 + parts[1]) * 1000;
+                    if (parts.length === 3) return (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
+                    return 0;
+                }
+
+                var lastMetaKey = '';
+                function reportPlaybackMetadata() {
+                    try {
+                        var title = '';
+                        var artist = '';
+                        var art = '';
+                        if (navigator.mediaSession && navigator.mediaSession.metadata) {
+                            var md = navigator.mediaSession.metadata;
+                            title = md.title || '';
+                            artist = md.artist || '';
+                            if (md.artwork && md.artwork.length > 0) {
+                                var bestArt = md.artwork[md.artwork.length - 1];
+                                var bestSize = 0;
+                                for (var ai = 0; ai < md.artwork.length; ai++) {
+                                    var item = md.artwork[ai];
+                                    var sz = parseInt((item.sizes || '0').split('x')[0], 10) || 0;
+                                    if (item.src && sz >= bestSize) {
+                                        bestSize = sz;
+                                        bestArt = item;
+                                    }
+                                }
+                                art = (bestArt && bestArt.src) || '';
+                            }
+                        }
+                        if (!title) {
+                            var tEl = document.querySelector('[data-testid="context-item-link"], [data-testid="context-item-info-title"] a');
+                            if (tEl) title = (tEl.textContent || '').trim();
+                        }
+                        if (!artist) {
+                            var aEl = document.querySelector('[data-testid="context-item-info-subtitles"], [data-testid="context-item-info-artist"]');
+                            if (aEl) artist = (aEl.textContent || '').trim();
+                        }
+                        if (!art) {
+                            var imgEl = document.querySelector('[data-testid="now-playing-widget"] img, [data-testid="cover-art-image"], img[src*="i.scdn.co/image/"]');
+                            if (imgEl && imgEl.src) art = imgEl.src;
+                        }
+
+                        var playBtn = document.querySelector('[data-testid="control-button-playpause"]');
+                        var aria = playBtn ? (playBtn.getAttribute('aria-label') || '').toLowerCase() : '';
+                        var isPlaying = aria.indexOf('pause') !== -1;
+                        if (!playBtn && navigator.mediaSession) {
+                            isPlaying = navigator.mediaSession.playbackState === 'playing';
+                        }
+
+                        var posEl = document.querySelector('[data-testid="playback-position"]');
+                        var durEl = document.querySelector('[data-testid="playback-duration"]');
+                        var posMs = posEl ? parseTimeToMs(posEl.textContent) : 0;
+                        var durMs = durEl ? parseTimeToMs(durEl.textContent) : 0;
+
+                        if (!title && !isPlaying) return;
+                        var key = title + '|' + artist + '|' + art + '|' + isPlaying + '|' + Math.floor(posMs / 2000) + '|' + durMs;
+                        if (key === lastMetaKey) return;
+                        lastMetaKey = key;
+
+                        if (window.AndroidBlockify && window.AndroidBlockify.onPlaybackMetadata) {
+                            window.AndroidBlockify.onPlaybackMetadata(
+                                title || 'Spotify Web',
+                                artist || 'Spotify',
+                                art || '',
+                                !!isPlaying,
+                                posMs,
+                                durMs
+                            );
+                        }
+                    } catch (e) {}
+                }
+
                 function syncAdBreak() {
                     applySpotifyCss();
+                    reportPlaybackMetadata();
                     if (!window.__blockifyAutoMute) {
                         if (lastAdState === true) {
                             lastAdState = false;
@@ -399,6 +577,8 @@ class AdBlockEngine(private val context: Context) {
                         window.AndroidBlockify.onAdBreakChanged(adActive, 'Spotify Web');
                     }
                 }
+
+                setInterval(reportPlaybackMetadata, 1500);
 
                 if (document.body) {
                     var observer = new MutationObserver(function() {
@@ -419,75 +599,13 @@ class AdBlockEngine(private val context: Context) {
         """.trimIndent()
     }
 
-    /**
-     * Ported from Blockify notifyonads.js + yt.css.
-     */
-    fun getYouTubeInjectionJs(autoMute: Boolean, cosmetic: Boolean): String {
-        val cssFlag = if (cosmetic) "true" else "false"
-        val muteFlag = if (autoMute) "true" else "false"
-        return """
-            (function() {
-                if (window.__blockifyYtInstalled) {
-                    window.__blockifyYtAutoMute = $muteFlag;
-                    window.__blockifyYtCosmetic = $cssFlag;
-                    return;
-                }
-                window.__blockifyYtInstalled = true;
-                window.__blockifyYtAutoMute = $muteFlag;
-                window.__blockifyYtCosmetic = $cssFlag;
-
-                function applyYtCss() {
-                    var existing = document.getElementById('blockify-yt-css');
-                    if (!window.__blockifyYtCosmetic) {
-                        if (existing) existing.remove();
-                        return;
-                    }
-                    if (existing) return;
-                    var style = document.createElement('style');
-                    style.id = 'blockify-yt-css';
-                    style.textContent = `
-                        ytd-ad-slot-renderer,
-                        tp-yt-paper-toast#toast[aria-label="toast"],
-                        .ytp-ad-overlay-container,
-                        ytm-promoted-sparkles-web-renderer {
-                            display: none !important;
-                        }
-                    `;
-                    (document.head || document.documentElement).appendChild(style);
-                }
-
-                var lastYtAd = false;
-                function syncYtAd() {
-                    applyYtCss();
-                    if (!window.__blockifyYtAutoMute) {
-                        if (lastYtAd) {
-                            lastYtAd = false;
-                            if (window.AndroidBlockify) window.AndroidBlockify.onAdBreakChanged(false, 'YouTube');
-                        }
-                        return;
-                    }
-                    var adShowing = !!document.querySelector('.ad-showing');
-                    var video = document.querySelector('video');
-                    if (adShowing) {
-                        if (video) video.muted = true;
-                        var skip = document.querySelector('.ytp-ad-skip-button, .ytp-skip-ad-button');
-                        if (skip) skip.click();
-                    } else if (lastYtAd && video) {
-                        video.muted = false;
-                    }
-                    if (adShowing !== lastYtAd) {
-                        lastYtAd = adShowing;
-                        if (window.AndroidBlockify) window.AndroidBlockify.onAdBreakChanged(adShowing, 'YouTube');
-                    }
-                }
-
-                if (document.body) {
-                    var obs = new MutationObserver(syncYtAd);
-                    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-                    syncYtAd();
-                }
-            })();
-        """.trimIndent()
+    private fun hexToRgba(hex: String, alpha: Double): String {
+        val clean = hex.removePrefix("#")
+        val value = clean.toLongOrNull(16) ?: return "rgba(168, 245, 200, $alpha)"
+        val r = (value shr 16) and 0xFF
+        val g = (value shr 8) and 0xFF
+        val b = value and 0xFF
+        return "rgba($r, $g, $b, $alpha)"
     }
 
     companion object {

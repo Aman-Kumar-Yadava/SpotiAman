@@ -4,13 +4,21 @@ import android.app.Application
 import android.webkit.WebResourceResponse
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.blockify.data.AppThemeId
 import com.example.blockify.data.BlockedEvent
 import com.example.blockify.data.BlockifyPreferences
 import com.example.blockify.data.BlockifyUiState
 import com.example.blockify.data.PopupTab
 import com.example.blockify.data.RulesetInfo
+import com.example.blockify.data.ScriptRunAt
+import com.example.blockify.data.UserScript
 import com.example.blockify.engine.AdBlockEngine
 import com.example.blockify.engine.AudioMuteController
+import com.example.blockify.engine.UserScriptEngine
+import com.example.blockify.media.BlockifyMediaService
+import com.example.blockify.media.MediaCommand
+import com.example.blockify.media.PlaybackBus
+import com.example.blockify.widgets.BlockifyWidgetUpdater
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,8 +56,11 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                         desktopMode = stored.desktopMode,
                         autoMuteAds = stored.autoMuteAds,
                         cosmeticBlocking = stored.cosmeticBlocking,
+                        elegantUi = stored.elegantUi,
+                        selectedTheme = AppThemeId.fromId(stored.selectedThemeId),
                         enabledRulesets = stored.enabledRulesets,
                         exceptions = stored.exceptions,
+                        userScripts = stored.userScripts,
                         spotifyRemovedCount = maxOf(state.spotifyRemovedCount, stored.spotifyRemovedCount),
                         totalBlockedCount = maxOf(state.totalBlockedCount, stored.totalBlockedCount),
                         hostnameStats = if (state.hostnameStats.isEmpty()) stored.hostnameStats else state.hostnameStats,
@@ -57,8 +68,57 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                         userRating = stored.userRating
                     )
                 }
+                syncShieldToWidgets()
             }
         }
+        viewModelScope.launch {
+            PlaybackBus.commands.collect { cmd ->
+                if (cmd is MediaCommand.ToggleShield) {
+                    toggleAllSites(!_uiState.value.allSitesEnabled)
+                }
+            }
+        }
+    }
+
+    fun onPlaybackMetadata(
+        title: String,
+        artist: String,
+        artworkUrl: String,
+        isPlaying: Boolean,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        PlaybackBus.updateMetadata(title, artist, artworkUrl, isPlaying, positionMs, durationMs)
+        _uiState.update {
+            it.copy(
+                nowPlayingTitle = title.ifBlank { it.nowPlayingTitle },
+                nowPlayingArtist = artist.ifBlank { it.nowPlayingArtist },
+                isPlaying = isPlaying
+            )
+        }
+        syncShieldToWidgets()
+        BlockifyMediaService.sync(getApplication())
+
+        if (artworkUrl.isNotBlank()) {
+            viewModelScope.launch {
+                val bmp = PlaybackBus.loadArtworkIfNeeded(artworkUrl)
+                if (bmp != null) {
+                    BlockifyMediaService.sync(getApplication())
+                    BlockifyWidgetUpdater.updateAll(getApplication())
+                }
+            }
+        }
+    }
+
+    private fun syncShieldToWidgets() {
+        val s = _uiState.value
+        PlaybackBus.updateShieldStats(
+            blockedCount = s.totalBlockedCount,
+            isShieldActive = s.isCurrentSiteProtected,
+            isAdMuted = s.isAdBreakMuted,
+            themeId = s.selectedTheme.id
+        )
+        BlockifyWidgetUpdater.updateAll(getApplication())
     }
 
     fun evaluateRequest(url: String, pageHost: String): WebResourceResponse? {
@@ -126,6 +186,7 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
             )
         }
         schedulePersistCounters()
+        syncShieldToWidgets()
     }
 
     private fun schedulePersistCounters() {
@@ -191,13 +252,85 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         val state = _uiState.value
         if (!state.isCurrentSiteProtected) return null
         val host = AdBlockEngine.extractDisplayHost(url)
-        return when {
-            host.contains("spotify.com") ->
-                adBlockEngine.getSpotifyInjectionJs(state.autoMuteAds, state.cosmeticBlocking)
-            host.contains("youtube.com") ->
-                adBlockEngine.getYouTubeInjectionJs(state.autoMuteAds, state.cosmeticBlocking)
-            else -> null
+        return if (host.contains("spotify.com")) {
+            adBlockEngine.getSpotifyInjectionJs(
+                autoMute = state.autoMuteAds,
+                cosmetic = state.cosmeticBlocking,
+                elegantUi = state.elegantUi,
+                theme = state.selectedTheme
+            )
+        } else {
+            null
         }
+    }
+
+    fun getUserScriptInjectionJs(url: String, runAtFilter: ScriptRunAt? = null): String {
+        return UserScriptEngine.buildInjectionJs(
+            scripts = _uiState.value.userScripts,
+            url = url,
+            runAtFilter = runAtFilter
+        )
+    }
+
+    fun saveUserScript(script: UserScript) {
+        val stamped = script.copy(updatedAtMs = System.currentTimeMillis())
+        val updated = _uiState.value.userScripts.toMutableList().apply {
+            val idx = indexOfFirst { it.id == stamped.id }
+            if (idx >= 0) this[idx] = stamped else add(0, stamped)
+        }
+        _uiState.update { it.copy(userScripts = updated) }
+        viewModelScope.launch {
+            preferences.saveUserScripts(updated)
+            showToast("Saved \"${stamped.name}\"")
+        }
+    }
+
+    fun toggleUserScript(scriptId: String, enabled: Boolean) {
+        val updated = _uiState.value.userScripts.map {
+            if (it.id == scriptId) it.copy(isEnabled = enabled) else it
+        }
+        _uiState.update { it.copy(userScripts = updated) }
+        viewModelScope.launch {
+            preferences.saveUserScripts(updated)
+        }
+    }
+
+    fun deleteUserScript(scriptId: String) {
+        val target = _uiState.value.userScripts.firstOrNull { it.id == scriptId }
+        val updated = _uiState.value.userScripts.filterNot { it.id == scriptId }
+        _uiState.update { it.copy(userScripts = updated) }
+        viewModelScope.launch {
+            preferences.saveUserScripts(updated)
+            if (target != null) {
+                showToast("Deleted \"${target.name}\"")
+            }
+        }
+    }
+
+    fun importUserScriptFromText(rawCode: String, fileName: String? = null): UserScript? {
+        val clean = rawCode.trim()
+        if (clean.isEmpty()) return null
+        val header = UserScriptEngine.parseHeader(clean)
+        val fallbackName = fileName
+            ?.substringBeforeLast('.')
+            ?.replace('_', ' ')
+            ?.replace('-', ' ')
+            ?.ifBlank { null }
+            ?: "Imported Script"
+        val isCss = UserScriptEngine.detectCssOnly(clean, fileName)
+        val script = UserScript(
+            id = UserScriptEngine.newId(),
+            name = header.name ?: fallbackName,
+            description = header.description ?: if (isCss) "Custom Spotify CSS" else "Imported userscript",
+            matchPattern = header.matchPattern ?: "*://open.spotify.com/*",
+            runAt = header.runAt ?: ScriptRunAt.DOCUMENT_IDLE,
+            code = clean,
+            isCssOnly = isCss,
+            isEnabled = true,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        saveUserScript(script)
+        return script
     }
 
     fun onPageStarted(url: String) {
@@ -290,7 +423,24 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
     fun toggleCosmeticBlocking(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setCosmeticBlocking(enabled)
-            showToast("Cosmetic rules updated — reload page to refresh CSS")
+            showToast("Cosmetic rules updated")
+        }
+    }
+
+    fun toggleElegantUi(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setElegantUi(enabled)
+            showToast(if (enabled) "Elegant Spotify UI ON" else "Default Spotify UI restored")
+        }
+    }
+
+    fun selectTheme(theme: AppThemeId) {
+        _uiState.update { it.copy(selectedTheme = theme) }
+        viewModelScope.launch {
+            preferences.setSelectedTheme(theme)
+            syncShieldToWidgets()
+            BlockifyMediaService.sync(getApplication())
+            showToast("${theme.displayName} theme applied")
         }
     }
 

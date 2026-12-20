@@ -52,18 +52,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.blockify.R
 import com.example.blockify.data.BlockifyUiState
+import com.example.blockify.data.ScriptRunAt
 import com.example.blockify.engine.AdBlockEngine
+import com.example.blockify.media.MediaCommand
+import com.example.blockify.media.PlaybackBus
 import com.example.blockify.ui.BlockifyViewModel
-import com.example.blockify.ui.theme.BlockifyMint
-import com.example.blockify.ui.theme.BlockifyObsidian
-import com.example.blockify.ui.theme.BlockifySurfaceElevated
-import com.example.blockify.ui.theme.BlockifyTextPrimary
-import com.example.blockify.ui.theme.BlockifyTextSecondary
+import com.example.blockify.ui.ChromeLoginHelper
+import com.example.blockify.ui.theme.LocalBlockifyPalette
 
-/**
- * Persistent WebView controller so Spotify Web keeps playing uninterrupted
- * even when the user opens Blockify's Popup Controls sheet.
- */
 class WebPlayerController {
     var webView: WebView? = null
 
@@ -95,17 +91,39 @@ class WebPlayerController {
         }
     }
 
-    fun evaluateJs(script: String) {
-        webView?.evaluateJavascript(script, null)
+    fun sendMediaCommand(command: MediaCommand) {
+        val script = when (command) {
+            MediaCommand.PlayPause -> "window.__blockifyCmd && window.__blockifyCmd('toggle');"
+            MediaCommand.Next -> "window.__blockifyCmd && window.__blockifyCmd('next');"
+            MediaCommand.Previous -> "window.__blockifyCmd && window.__blockifyCmd('prev');"
+            is MediaCommand.SeekTo -> "window.__blockifyCmd && window.__blockifyCmd('seek', ${command.positionMs});"
+            MediaCommand.ToggleShield -> null
+        }
+        if (script != null) {
+            webView?.post { webView?.evaluateJavascript(script, null) }
+        }
     }
 }
 
 private class BlockifyJsBridge(
-    private val onAdBreakCallback: (Boolean, String) -> Unit
+    private val onAdBreakCallback: (Boolean, String) -> Unit,
+    private val onMetadataCallback: (String, String, String, Boolean, Long, Long) -> Unit
 ) {
     @JavascriptInterface
     fun onAdBreakChanged(isAdActive: Boolean, source: String) {
         onAdBreakCallback(isAdActive, source)
+    }
+
+    @JavascriptInterface
+    fun onPlaybackMetadata(
+        title: String,
+        artist: String,
+        artworkUrl: String,
+        isPlaying: Boolean,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        onMetadataCallback(title, artist, artworkUrl, isPlaying, positionMs, durationMs)
     }
 }
 
@@ -117,11 +135,19 @@ fun SpotifyWebScreen(
     controller: WebPlayerController,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalBlockifyPalette.current
     val currentViewModel by rememberUpdatedState(viewModel)
     val currentHostState by rememberUpdatedState(uiState.currentHost)
     var customFullscreenView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var lastDesktopMode by remember { mutableStateOf(uiState.desktopMode) }
+
+    // Wire Notification Player & 5 Home Screen Widgets commands into the live Spotify Web player
+    LaunchedEffect(Unit) {
+        PlaybackBus.commands.collect { cmd ->
+            controller.sendMediaCommand(cmd)
+        }
+    }
 
     // Apply live User-Agent switching when the user toggles Desktop Chrome mode
     LaunchedEffect(uiState.desktopMode) {
@@ -131,7 +157,7 @@ fun SpotifyWebScreen(
             wv.settings.userAgentString = if (uiState.desktopMode) {
                 AdBlockEngine.DESKTOP_CHROME_UA
             } else {
-                WebSettings.getDefaultUserAgent(wv.context)
+                WebSettings.getDefaultUserAgent(wv.context).replace("; wv", "")
             }
             wv.settings.useWideViewPort = uiState.desktopMode
             wv.settings.loadWithOverviewMode = uiState.desktopMode
@@ -139,19 +165,35 @@ fun SpotifyWebScreen(
         }
     }
 
-    // Re-sync auto-mute and cosmetic flags live into the active Spotify/YouTube page
-    LaunchedEffect(uiState.autoMuteAds, uiState.cosmeticBlocking, uiState.allSitesEnabled, uiState.spotifyEnabled) {
+    // Re-sync auto-mute, cosmetic rules, Elegant Mobile UI CSS, and active theme live
+    LaunchedEffect(
+        uiState.autoMuteAds,
+        uiState.cosmeticBlocking,
+        uiState.elegantUi,
+        uiState.selectedTheme,
+        uiState.allSitesEnabled,
+        uiState.spotifyEnabled
+    ) {
         val wv = controller.webView ?: return@LaunchedEffect
+        wv.setBackgroundColor(android.graphics.Color.parseColor(uiState.selectedTheme.bgHex))
         val url = wv.url ?: return@LaunchedEffect
         val js = viewModel.getInjectionScriptForUrl(url)
         if (js != null) {
             wv.evaluateJavascript(js, null)
         } else {
             wv.evaluateJavascript(
-                "window.__blockifyAutoMute = false; window.__blockifyCosmetic = false;",
+                "window.__blockifyAutoMute = false; window.__blockifyCosmetic = false; window.__blockifyElegantUi = false;",
                 null
             )
         }
+    }
+
+    // Re-sync user scripts and custom CSS live whenever added, edited, toggled, or deleted
+    LaunchedEffect(uiState.userScripts) {
+        val wv = controller.webView ?: return@LaunchedEffect
+        val url = wv.url ?: return@LaunchedEffect
+        val usJs = viewModel.getUserScriptInjectionJs(url)
+        wv.evaluateJavascript(usJs, null)
     }
 
     DisposableEffect(Unit) {
@@ -168,7 +210,7 @@ fun SpotifyWebScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(BlockifyObsidian)
+            .background(palette.bg)
     ) {
         AndroidView(
             modifier = Modifier
@@ -180,26 +222,26 @@ fun SpotifyWebScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    setBackgroundColor(android.graphics.Color.parseColor("#0A1817"))
+                    setBackgroundColor(android.graphics.Color.parseColor(uiState.selectedTheme.bgHex))
 
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
                         databaseEnabled = true
                         mediaPlaybackRequiresUserGesture = false
-                        javaScriptCanOpenWindowsAutomatically = false
+                        javaScriptCanOpenWindowsAutomatically = true
                         setSupportMultipleWindows(false)
                         allowContentAccess = true
                         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         useWideViewPort = uiState.desktopMode
                         loadWithOverviewMode = uiState.desktopMode
-                        builtInZoomControls = true
+                        builtInZoomControls = false
                         displayZoomControls = false
                         cacheMode = WebSettings.LOAD_DEFAULT
                         userAgentString = if (uiState.desktopMode) {
                             AdBlockEngine.DESKTOP_CHROME_UA
                         } else {
-                            WebSettings.getDefaultUserAgent(context)
+                            WebSettings.getDefaultUserAgent(context).replace("; wv", "")
                         }
                     }
 
@@ -210,11 +252,25 @@ fun SpotifyWebScreen(
                     }
 
                     addJavascriptInterface(
-                        BlockifyJsBridge { isAdActive, source ->
-                            post {
-                                currentViewModel.onAdBreakChanged(isAdActive, source)
+                        BlockifyJsBridge(
+                            onAdBreakCallback = { isAdActive, source ->
+                                post {
+                                    currentViewModel.onAdBreakChanged(isAdActive, source)
+                                }
+                            },
+                            onMetadataCallback = { title, artist, artUrl, playing, posMs, durMs ->
+                                post {
+                                    currentViewModel.onPlaybackMetadata(
+                                        title,
+                                        artist,
+                                        artUrl,
+                                        playing,
+                                        posMs,
+                                        durMs
+                                    )
+                                }
                             }
-                        },
+                        ),
                         "AndroidBlockify"
                     )
 
@@ -229,7 +285,6 @@ fun SpotifyWebScreen(
 
                         override fun onPermissionRequest(request: PermissionRequest?) {
                             request ?: return
-                            // Grant Widevine DRM (RESOURCE_PROTECTED_MEDIA_ID) required by open.spotify.com audio playback
                             val allowed = request.resources.filter {
                                 it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                             }
@@ -269,7 +324,12 @@ fun SpotifyWebScreen(
                         ): Boolean {
                             val uri = request?.url ?: return false
                             val scheme = uri.scheme?.lowercase() ?: return false
-                            // Prevent Spotify Web from jumping out to the native app / Play Store
+                            val host = uri.host?.lowercase() ?: ""
+                            // Open Google OAuth sign-in inside Chrome Custom Tab so Google doesn't block WebView
+                            if (host == "accounts.google.com" && uri.toString().contains("oauth")) {
+                                ChromeLoginHelper.openChromeLogin(context, uri.toString())
+                                return true
+                            }
                             if (scheme == "spotify" || scheme == "intent" || scheme == "market") {
                                 return true
                             }
@@ -280,6 +340,8 @@ fun SpotifyWebScreen(
                             super.onPageStarted(view, url, favicon)
                             if (!url.isNullOrBlank()) {
                                 currentViewModel.onPageStarted(url)
+                                val startJs = currentViewModel.getUserScriptInjectionJs(url, ScriptRunAt.DOCUMENT_START)
+                                view?.evaluateJavascript(startJs, null)
                             }
                         }
 
@@ -296,6 +358,8 @@ fun SpotifyWebScreen(
                             if (injection != null) {
                                 view?.evaluateJavascript(injection, null)
                             }
+                            val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
+                            view?.evaluateJavascript(usJs, null)
                         }
 
                         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -305,6 +369,8 @@ fun SpotifyWebScreen(
                             if (injection != null) {
                                 view?.evaluateJavascript(injection, null)
                             }
+                            val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
+                            view?.evaluateJavascript(usJs, null)
                         }
 
                         override fun onReceivedError(
@@ -326,7 +392,7 @@ fun SpotifyWebScreen(
             }
         )
 
-        // Subtle loading bar along top edge of WebView
+        // Subtle loading indicator at very top
         if (uiState.pageProgress in 1..99) {
             LinearProgressIndicator(
                 progress = { uiState.pageProgress / 100f },
@@ -334,17 +400,16 @@ fun SpotifyWebScreen(
                     .fillMaxWidth()
                     .height(2.5.dp)
                     .align(Alignment.TopCenter),
-                color = BlockifyMint,
-                trackColor = BlockifyObsidian.copy(alpha = 0.35f)
+                color = palette.primary,
+                trackColor = palette.bg.copy(alpha = 0.25f)
             )
         }
 
-        // Fullscreen HTML5 video container (for YouTube/Twitch)
         customFullscreenView?.let { fsView ->
             AndroidView(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(BlockifyObsidian),
+                    .background(palette.bg),
                 factory = { ctx ->
                     FrameLayout(ctx).apply {
                         (fsView.parent as? ViewGroup)?.removeView(fsView)
@@ -354,14 +419,13 @@ fun SpotifyWebScreen(
             )
         }
 
-        // Clean error fallback overlay when offline or blocked
         if (uiState.pageError != null) {
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(24.dp),
-                shape = RoundedCornerShape(22.dp),
-                color = BlockifySurfaceElevated.copy(alpha = 0.96f)
+                shape = RoundedCornerShape(palette.cardRadius),
+                color = palette.surfaceElevated.copy(alpha = 0.96f)
             ) {
                 Column(
                     modifier = Modifier
@@ -373,29 +437,29 @@ fun SpotifyWebScreen(
                     Icon(
                         imageVector = Icons.Outlined.WifiOff,
                         contentDescription = null,
-                        tint = BlockifyMint,
+                        tint = palette.primary,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = stringResource(R.string.error_page_load),
                         style = MaterialTheme.typography.titleMedium,
-                        color = BlockifyTextPrimary,
+                        color = palette.textPrimary,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = uiState.pageError,
                         style = MaterialTheme.typography.bodySmall,
-                        color = BlockifyTextSecondary,
+                        color = palette.textSecondary,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(20.dp))
                     Button(
                         onClick = { controller.reload() },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BlockifyMint,
-                            contentColor = BlockifyObsidian
+                            containerColor = palette.primary,
+                            contentColor = palette.bg
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("retry_load_button")

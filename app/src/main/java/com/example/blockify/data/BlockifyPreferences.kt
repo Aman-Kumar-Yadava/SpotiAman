@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.blockifyDataStore: DataStore<Preferences> by preferencesDataStore(name = "blockify_prefs")
@@ -21,8 +22,11 @@ data class StoredSettings(
     val desktopMode: Boolean = true,
     val autoMuteAds: Boolean = true,
     val cosmeticBlocking: Boolean = true,
+    val elegantUi: Boolean = true,
+    val selectedThemeId: String = AppThemeId.PIXEL.id,
     val enabledRulesets: Set<String> = BlockifyUiState.DEFAULT_RULESET_IDS,
     val exceptions: Set<String> = emptySet(),
+    val userScripts: List<UserScript> = emptyList(),
     val spotifyRemovedCount: Int = 0,
     val totalBlockedCount: Int = 0,
     val hostnameStats: Map<String, Int> = emptyMap(),
@@ -38,8 +42,11 @@ class BlockifyPreferences(private val context: Context) {
         val DESKTOP_MODE = booleanPreferencesKey("desktop_mode")
         val AUTO_MUTE_ADS = booleanPreferencesKey("auto_mute_ads")
         val COSMETIC_BLOCKING = booleanPreferencesKey("cosmetic_blocking")
+        val ELEGANT_UI = booleanPreferencesKey("elegant_ui")
+        val SELECTED_THEME = stringPreferencesKey("selected_theme")
         val ENABLED_RULESETS = stringSetPreferencesKey("enabled_rulesets")
         val EXCEPTIONS = stringSetPreferencesKey("exceptions")
+        val USER_SCRIPTS_JSON = stringPreferencesKey("user_scripts_json")
         val SPOTIFY_REMOVED_COUNT = intPreferencesKey("spotify_removed_count")
         val TOTAL_BLOCKED_COUNT = intPreferencesKey("total_blocked_count")
         val HOSTNAME_STATS_JSON = stringPreferencesKey("hostname_stats_json")
@@ -54,8 +61,11 @@ class BlockifyPreferences(private val context: Context) {
             desktopMode = prefs[Keys.DESKTOP_MODE] ?: true,
             autoMuteAds = prefs[Keys.AUTO_MUTE_ADS] ?: true,
             cosmeticBlocking = prefs[Keys.COSMETIC_BLOCKING] ?: true,
+            elegantUi = prefs[Keys.ELEGANT_UI] ?: true,
+            selectedThemeId = prefs[Keys.SELECTED_THEME] ?: AppThemeId.PIXEL.id,
             enabledRulesets = prefs[Keys.ENABLED_RULESETS] ?: BlockifyUiState.DEFAULT_RULESET_IDS,
             exceptions = prefs[Keys.EXCEPTIONS] ?: emptySet(),
+            userScripts = decodeUserScripts(prefs[Keys.USER_SCRIPTS_JSON]),
             spotifyRemovedCount = prefs[Keys.SPOTIFY_REMOVED_COUNT] ?: 0,
             totalBlockedCount = prefs[Keys.TOTAL_BLOCKED_COUNT] ?: 0,
             hostnameStats = decodeStatsMap(prefs[Keys.HOSTNAME_STATS_JSON]),
@@ -91,6 +101,14 @@ class BlockifyPreferences(private val context: Context) {
 
     suspend fun setCosmeticBlocking(enabled: Boolean) {
         context.blockifyDataStore.edit { it[Keys.COSMETIC_BLOCKING] = enabled }
+    }
+
+    suspend fun setElegantUi(enabled: Boolean) {
+        context.blockifyDataStore.edit { it[Keys.ELEGANT_UI] = enabled }
+    }
+
+    suspend fun setSelectedTheme(theme: AppThemeId) {
+        context.blockifyDataStore.edit { it[Keys.SELECTED_THEME] = theme.id }
     }
 
     suspend fun setRulesetEnabled(rulesetId: String, enabled: Boolean) {
@@ -164,6 +182,57 @@ class BlockifyPreferences(private val context: Context) {
 
     suspend fun setUserRating(stars: Int) {
         context.blockifyDataStore.edit { it[Keys.USER_RATING] = stars.coerceIn(0, 5) }
+    }
+
+    suspend fun saveUserScripts(scripts: List<UserScript>) {
+        context.blockifyDataStore.edit { it[Keys.USER_SCRIPTS_JSON] = encodeUserScripts(scripts) }
+    }
+
+    private fun decodeUserScripts(raw: String?): List<UserScript> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").ifBlank { continue }
+                    val name = obj.optString("name").ifBlank { "Untitled script" }
+                    add(
+                        UserScript(
+                            id = id,
+                            name = name,
+                            description = obj.optString("description", ""),
+                            matchPattern = obj.optString("matchPattern", "*://open.spotify.com/*"),
+                            runAt = ScriptRunAt.fromId(obj.optString("runAt")),
+                            code = obj.optString("code", ""),
+                            isCssOnly = obj.optBoolean("isCssOnly", false),
+                            isEnabled = obj.optBoolean("isEnabled", true),
+                            updatedAtMs = obj.optLong("updatedAtMs", 0L)
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeUserScripts(scripts: List<UserScript>): String {
+        val arr = JSONArray()
+        scripts.forEach { script ->
+            val obj = JSONObject()
+                .put("id", script.id)
+                .put("name", script.name)
+                .put("description", script.description)
+                .put("matchPattern", script.matchPattern)
+                .put("runAt", script.runAt.id)
+                .put("code", script.code)
+                .put("isCssOnly", script.isCssOnly)
+                .put("isEnabled", script.isEnabled)
+                .put("updatedAtMs", script.updatedAtMs)
+            arr.put(obj)
+        }
+        return arr.toString()
     }
 
     private fun decodeStatsMap(raw: String?): Map<String, Int> {
