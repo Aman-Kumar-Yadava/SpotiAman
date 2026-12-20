@@ -111,8 +111,11 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 .navigationBarsPadding()
         )
 
-        // Draggable Floating Blockify Shield Orb (tap for Shield, Themes, Rules, Widgets, Login & Navigation)
-        Box(
+        // Draggable Floating Blockify Shield Orb (shown/hidden by the Quick Settings "Blockify" tile)
+        AnimatedVisibility(
+            visible = uiState.showShieldOrb,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
@@ -253,11 +256,28 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 onToggleCosmetic = viewModel::toggleCosmeticBlocking,
                 onToggleElegantUi = viewModel::toggleElegantUi,
                 onToggleDesktopMode = viewModel::toggleDesktopMode,
+                onToggleAutoOrientation = viewModel::toggleAutoOrientationMode,
+                onSaveCustomUserAgents = viewModel::saveCustomUserAgents,
+                onOpenInAppLogin = {
+                    viewModel.setPopupOpen(false)
+                    controller.openInAppLogin(ChromeLoginHelper.SPOTIFY_LOGIN_URL)
+                },
+                onImportSpotifyCookies = { raw ->
+                    val (ok, msg) = ChromeLoginHelper.injectSpotifyCookies(raw)
+                    viewModel.showStatusMessage(msg)
+                    if (ok) {
+                        controller.loadUrl(com.example.blockify.data.BlockifyUiState.DEFAULT_SPOTIFY_URL)
+                        viewModel.setPopupOpen(false)
+                    }
+                },
                 onToggleRuleset = viewModel::toggleRuleset,
                 onSaveUserScript = viewModel::saveUserScript,
                 onToggleUserScript = viewModel::toggleUserScript,
                 onDeleteUserScript = viewModel::deleteUserScript,
                 onImportUserScript = { raw, name -> viewModel.importUserScriptFromText(raw, name) },
+                onToggleShieldOrb = viewModel::toggleShieldOrb,
+                onApplyCloakAlias = viewModel::applyCloakAlias,
+                onShowMessage = viewModel::showStatusMessage,
                 onNavigateBack = { controller.goBack() },
                 onReloadPage = { controller.reload() },
                 onOpenUrl = { url -> controller.loadUrl(url) },

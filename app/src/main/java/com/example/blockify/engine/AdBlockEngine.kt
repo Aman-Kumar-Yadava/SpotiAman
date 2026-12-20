@@ -157,6 +157,9 @@ class AdBlockEngine(private val context: Context) {
         val lowerPageHost = pageHost.lowercase()
         if (isHostExcluded(lowerPageHost, exceptions)) return BlockDecision(false)
         if (lowerPageHost.contains("spotify.com") && !spotifyEnabled) return BlockDecision(false)
+        if (lowerPageHost.contains("accounts.google.com") || lowerPageHost.contains("accounts.spotify.com")) {
+            return BlockDecision(false)
+        }
 
         val lowerUrl = requestUrl.lowercase()
         if (!lowerUrl.startsWith("http://") && !lowerUrl.startsWith("https://")) {
@@ -279,7 +282,16 @@ class AdBlockEngine(private val context: Context) {
             host.endsWith(".spotifycdn.com") ||
             host.endsWith(".spotifycdn.net") ||
             host == "accounts.google.com" ||
-            host == "ssl.gstatic.com"
+            host == "accounts.youtube.com" ||
+            host == "ssl.gstatic.com" ||
+            host == "www.gstatic.com" ||
+            host == "fonts.gstatic.com" ||
+            host == "apis.google.com" ||
+            host == "oauth2.googleapis.com" ||
+            host == "lh3.googleusercontent.com" ||
+            host == "www.google.com" ||
+            host.endsWith(".recaptcha.net") ||
+            host == "recaptcha.net"
     }
 
     private fun isHostExcluded(host: String, exceptions: Set<String>): Boolean {
@@ -608,9 +620,41 @@ class AdBlockEngine(private val context: Context) {
         return "rgba($r, $g, $b, $alpha)"
     }
 
+    data class UaPreset(val label: String, val userAgent: String, val isDesktop: Boolean)
+
     companion object {
         const val DESKTOP_CHROME_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        // Spotify Web rejects UAs containing "Android ... Mobile" or "; wv" with an "Open in App" wall.
+        // Using a clean desktop-capable Chrome UA without the "Mobile" token keeps playback working in portrait orientation.
+        const val MOBILE_SPOTIFY_UA =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        // Clean Chrome UA (no "; wv" or "Version/4.0") for in-app Google Sign-In WebView popup
+        const val OAUTH_CLEAN_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36"
+
+        val UA_PRESETS = listOf(
+            UaPreset("Chrome Windows (Desktop)", DESKTOP_CHROME_UA, true),
+            UaPreset(
+                "Chrome macOS (Desktop)",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                true
+            ),
+            UaPreset("Firefox Linux (Desktop)", "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", true),
+            UaPreset("Chrome Linux (Portrait Playable)", MOBILE_SPOTIFY_UA, false),
+            UaPreset(
+                "Chrome Android Tablet",
+                "Mozilla/5.0 (Linux; Android 14; SM-X910) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                false
+            ),
+            UaPreset(
+                "Safari iPadOS",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+                false
+            )
+        )
 
         fun extractHost(url: String): String? {
             return try {

@@ -13,7 +13,9 @@
     <string name="hide_upgrade_prompts">Hide upgrade prompts</string>
     <string name="hide_upgrade_prompts_desc">Applies Blockify cosmetic CSS rules on Spotify Web</string>
     <string name="desktop_mode">Desktop Chrome mode</string>
-    <string name="desktop_mode_desc">Required for open.spotify.com web playback on Android</string>
+    <string name="desktop_mode_desc">Full widescreen desktop player layout</string>
+    <string name="auto_orientation_mode">Auto-switch by orientation</string>
+    <string name="auto_orientation_mode_desc">Mobile mode in portrait, Desktop mode in landscape</string>
     <string name="ad_break_muted">Ad break detected — audio muted</string>
     <string name="update_notice_title">Blockify Engine Active</string>
     <string name="update_notice_body">Bundled rules and scripts from Blockify v1.9.9.2 are running natively inside the Spotify Web player.</string>
@@ -51,8 +53,8 @@
     <string name="elegant_ui">Elegant mobile Spotify UI</string>
     <string name="elegant_ui_desc">Harmonizes Spotify Web colors, typography, and mobile spacing</string>
     <string name="google_login_title">Sign in with Google</string>
-    <string name="google_login_desc">Opens Chrome login tab for Google OAuth security</string>
-    <string name="google_login_button">Open Chrome</string>
+    <string name="google_login_desc">Signs directly into this app (shares cookies) or import sp_dc</string>
+    <string name="google_login_button">Sign In</string>
     <string name="tab_widgets">Widgets</string>
     <string name="notification_channel_name">Media Player</string>
     <string name="notification_channel_desc">Now playing controls and Blockify ad-mute status</string>
@@ -69,4 +71,13 @@
     <string name="widget_not_playing">Ready to play</string>
     <string name="widget_open_spotify">Open Spotify Web</string>
     <string name="cd_floating_shield">Open Blockify controls and player menu</string>
+    <string name="qs_tile_label">Blockify</string>
+    <string name="qs_tile_shown">Shield shown</string>
+    <string name="qs_tile_hidden">Shield hidden</string>
+    <string name="tab_cloak">Cloak</string>
+    <string name="cloak_calculator">Calculator</string>
+    <string name="cloak_notes">Notes</string>
+    <string name="cloak_clock">Clock</string>
+    <string name="cloak_files">Files</string>
+    <string name="cloak_weather">Weather</string>
 </resources>

@@ -20,9 +20,14 @@ data class StoredSettings(
     val allSitesEnabled: Boolean = true,
     val spotifyEnabled: Boolean = true,
     val desktopMode: Boolean = true,
+    val autoOrientationMode: Boolean = true,
+    val customDesktopUa: String = "",
+    val customMobileUa: String = "",
     val autoMuteAds: Boolean = true,
     val cosmeticBlocking: Boolean = true,
     val elegantUi: Boolean = true,
+    val showShieldOrb: Boolean = true,
+    val activeCloakId: String = "blockify",
     val selectedThemeId: String = AppThemeId.PIXEL.id,
     val enabledRulesets: Set<String> = BlockifyUiState.DEFAULT_RULESET_IDS,
     val exceptions: Set<String> = emptySet(),
@@ -40,9 +45,14 @@ class BlockifyPreferences(private val context: Context) {
         val ALL_SITES = booleanPreferencesKey("all_sites_enabled")
         val SPOTIFY_ENABLED = booleanPreferencesKey("spotify_enabled")
         val DESKTOP_MODE = booleanPreferencesKey("desktop_mode")
+        val AUTO_ORIENTATION_MODE = booleanPreferencesKey("auto_orientation_mode")
+        val CUSTOM_DESKTOP_UA = stringPreferencesKey("custom_desktop_ua")
+        val CUSTOM_MOBILE_UA = stringPreferencesKey("custom_mobile_ua")
         val AUTO_MUTE_ADS = booleanPreferencesKey("auto_mute_ads")
         val COSMETIC_BLOCKING = booleanPreferencesKey("cosmetic_blocking")
         val ELEGANT_UI = booleanPreferencesKey("elegant_ui")
+        val SHOW_SHIELD_ORB = booleanPreferencesKey("show_shield_orb")
+        val ACTIVE_CLOAK_ID = stringPreferencesKey("active_cloak_id")
         val SELECTED_THEME = stringPreferencesKey("selected_theme")
         val ENABLED_RULESETS = stringSetPreferencesKey("enabled_rulesets")
         val EXCEPTIONS = stringSetPreferencesKey("exceptions")
@@ -59,9 +69,14 @@ class BlockifyPreferences(private val context: Context) {
             allSitesEnabled = prefs[Keys.ALL_SITES] ?: true,
             spotifyEnabled = prefs[Keys.SPOTIFY_ENABLED] ?: true,
             desktopMode = prefs[Keys.DESKTOP_MODE] ?: true,
+            autoOrientationMode = prefs[Keys.AUTO_ORIENTATION_MODE] ?: true,
+            customDesktopUa = prefs[Keys.CUSTOM_DESKTOP_UA] ?: "",
+            customMobileUa = prefs[Keys.CUSTOM_MOBILE_UA] ?: "",
             autoMuteAds = prefs[Keys.AUTO_MUTE_ADS] ?: true,
             cosmeticBlocking = prefs[Keys.COSMETIC_BLOCKING] ?: true,
             elegantUi = prefs[Keys.ELEGANT_UI] ?: true,
+            showShieldOrb = prefs[Keys.SHOW_SHIELD_ORB] ?: true,
+            activeCloakId = prefs[Keys.ACTIVE_CLOAK_ID] ?: "blockify",
             selectedThemeId = prefs[Keys.SELECTED_THEME] ?: AppThemeId.PIXEL.id,
             enabledRulesets = prefs[Keys.ENABLED_RULESETS] ?: BlockifyUiState.DEFAULT_RULESET_IDS,
             exceptions = prefs[Keys.EXCEPTIONS] ?: emptySet(),
@@ -95,6 +110,17 @@ class BlockifyPreferences(private val context: Context) {
         context.blockifyDataStore.edit { it[Keys.DESKTOP_MODE] = enabled }
     }
 
+    suspend fun setAutoOrientationMode(enabled: Boolean) {
+        context.blockifyDataStore.edit { it[Keys.AUTO_ORIENTATION_MODE] = enabled }
+    }
+
+    suspend fun setCustomUserAgents(desktopUa: String, mobileUa: String) {
+        context.blockifyDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_DESKTOP_UA] = desktopUa.trim()
+            prefs[Keys.CUSTOM_MOBILE_UA] = mobileUa.trim()
+        }
+    }
+
     suspend fun setAutoMuteAds(enabled: Boolean) {
         context.blockifyDataStore.edit { it[Keys.AUTO_MUTE_ADS] = enabled }
     }
@@ -105,6 +131,14 @@ class BlockifyPreferences(private val context: Context) {
 
     suspend fun setElegantUi(enabled: Boolean) {
         context.blockifyDataStore.edit { it[Keys.ELEGANT_UI] = enabled }
+    }
+
+    suspend fun setShowShieldOrb(visible: Boolean) {
+        context.blockifyDataStore.edit { it[Keys.SHOW_SHIELD_ORB] = visible }
+    }
+
+    suspend fun setActiveCloakId(cloakId: String) {
+        context.blockifyDataStore.edit { it[Keys.ACTIVE_CLOAK_ID] = cloakId }
     }
 
     suspend fun setSelectedTheme(theme: AppThemeId) {

@@ -18,6 +18,8 @@ import com.example.blockify.engine.UserScriptEngine
 import com.example.blockify.media.BlockifyMediaService
 import com.example.blockify.media.MediaCommand
 import com.example.blockify.media.PlaybackBus
+import com.example.blockify.util.CloakAlias
+import com.example.blockify.util.CloakManager
 import com.example.blockify.widgets.BlockifyWidgetUpdater
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,9 +56,14 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                         allSitesEnabled = stored.allSitesEnabled,
                         spotifyEnabled = stored.spotifyEnabled,
                         desktopMode = stored.desktopMode,
+                        autoOrientationMode = stored.autoOrientationMode,
+                        customDesktopUa = stored.customDesktopUa,
+                        customMobileUa = stored.customMobileUa,
                         autoMuteAds = stored.autoMuteAds,
                         cosmeticBlocking = stored.cosmeticBlocking,
                         elegantUi = stored.elegantUi,
+                        showShieldOrb = stored.showShieldOrb,
+                        activeCloakId = stored.activeCloakId,
                         selectedTheme = AppThemeId.fromId(stored.selectedThemeId),
                         enabledRulesets = stored.enabledRulesets,
                         exceptions = stored.exceptions,
@@ -434,6 +441,34 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun toggleShieldOrb(visible: Boolean) {
+        _uiState.update { it.copy(showShieldOrb = visible) }
+        viewModelScope.launch {
+            preferences.setShowShieldOrb(visible)
+            showToast(
+                if (visible) "Floating shield icon shown"
+                else "Shield hidden — tap Blockify in Quick Settings to show"
+            )
+        }
+    }
+
+    fun applyCloakAlias(alias: CloakAlias) {
+        _uiState.update { it.copy(activeCloakId = alias.id) }
+        viewModelScope.launch {
+            try {
+                CloakManager.applyLauncherCloak(getApplication(), alias)
+                preferences.setActiveCloakId(alias.id)
+                showToast("Launcher icon changed to ${alias.label}")
+            } catch (_: Exception) {
+                showToast("Could not switch launcher icon on this device")
+            }
+        }
+    }
+
+    fun showStatusMessage(message: String) {
+        showToast(message)
+    }
+
     fun selectTheme(theme: AppThemeId) {
         _uiState.update { it.copy(selectedTheme = theme) }
         viewModelScope.launch {
@@ -447,7 +482,30 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
     fun toggleDesktopMode(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setDesktopMode(enabled)
-            showToast(if (enabled) "Desktop Chrome mode ON — reloading" else "Mobile mode ON — reloading")
+            showToast(if (enabled) "Desktop mode ON — reloading" else "Mobile mode ON — reloading")
+        }
+    }
+
+    fun toggleAutoOrientationMode(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setAutoOrientationMode(enabled)
+            showToast(
+                if (enabled) "Auto orientation mode ON (Portrait=Mobile, Landscape=Desktop)"
+                else "Manual mode lock enabled"
+            )
+        }
+    }
+
+    fun saveCustomUserAgents(desktopUa: String, mobileUa: String) {
+        _uiState.update {
+            it.copy(
+                customDesktopUa = desktopUa.trim(),
+                customMobileUa = mobileUa.trim()
+            )
+        }
+        viewModelScope.launch {
+            preferences.setCustomUserAgents(desktopUa, mobileUa)
+            showToast("User-Agents saved — reloading player")
         }
     }
 

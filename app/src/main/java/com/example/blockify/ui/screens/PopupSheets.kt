@@ -1,9 +1,12 @@
 package com.example.blockify.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Home
@@ -34,12 +39,15 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -47,14 +55,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,9 +77,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.blockify.R
 import com.example.blockify.data.AppThemeId
 import com.example.blockify.data.BlockedEvent
@@ -73,13 +89,14 @@ import com.example.blockify.data.BlockifyUiState
 import com.example.blockify.data.PopupTab
 import com.example.blockify.data.RulesetInfo
 import com.example.blockify.data.UserScript
-import com.example.blockify.ui.ChromeLoginHelper
+import com.example.blockify.engine.AdBlockEngine
 import com.example.blockify.ui.components.BlockifyCounterPill
 import com.example.blockify.ui.components.BlockifyToggleRow
 import com.example.blockify.ui.components.BlockifyToggleSwitch
 import com.example.blockify.ui.components.BlockifyUpdateNoticeCard
 import com.example.blockify.ui.theme.BlockifyAmber
 import com.example.blockify.ui.theme.LocalBlockifyPalette
+import com.example.blockify.util.CloakAlias
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -98,11 +115,18 @@ fun BlockifyPopupSheetContent(
     onToggleCosmetic: (Boolean) -> Unit,
     onToggleElegantUi: (Boolean) -> Unit,
     onToggleDesktopMode: (Boolean) -> Unit,
+    onToggleAutoOrientation: (Boolean) -> Unit,
+    onSaveCustomUserAgents: (String, String) -> Unit,
+    onOpenInAppLogin: () -> Unit,
+    onImportSpotifyCookies: (String) -> Unit,
     onToggleRuleset: (String, Boolean) -> Unit,
     onSaveUserScript: (UserScript) -> Unit,
     onToggleUserScript: (String, Boolean) -> Unit,
     onDeleteUserScript: (String) -> Unit,
     onImportUserScript: (String, String?) -> Unit,
+    onToggleShieldOrb: (Boolean) -> Unit,
+    onApplyCloakAlias: (CloakAlias) -> Unit,
+    onShowMessage: (String) -> Unit,
     onNavigateBack: () -> Unit,
     onReloadPage: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -111,7 +135,6 @@ fun BlockifyPopupSheetContent(
     onResetStats: () -> Unit,
     onClose: () -> Unit
 ) {
-    val context = LocalContext.current
     val palette = LocalBlockifyPalette.current
 
     Column(
@@ -236,18 +259,19 @@ fun BlockifyPopupSheetContent(
             )
             QuickNavChip(
                 icon = Icons.Filled.AccountCircle,
-                label = "Google",
+                label = "Sign In",
                 enabled = true,
-                onClick = { ChromeLoginHelper.openChromeLogin(context) },
+                onClick = { onOpenInAppLogin() },
                 testTag = "sheet_google_login_button"
             )
         }
 
-        // 6-tab scrollable bar (Shield, Themes, Scripts, Rules, Widgets, Help)
+        // 7-tab scrollable bar (Shield, Themes, Scripts, Cloak, Rules, Widgets, Help)
         val tabs = listOf(
             PopupTab.SHIELD to R.string.tab_shield,
             PopupTab.THEMES to R.string.tab_themes,
             PopupTab.SCRIPTS to R.string.tab_scripts,
+            PopupTab.CLOAK to R.string.tab_cloak,
             PopupTab.RULES to R.string.tab_rules,
             PopupTab.WIDGETS to R.string.tab_widgets,
             PopupTab.HELP to R.string.tab_help
@@ -307,13 +331,14 @@ fun BlockifyPopupSheetContent(
                     onToggleCosmetic = onToggleCosmetic,
                     onToggleElegantUi = onToggleElegantUi,
                     onToggleDesktopMode = onToggleDesktopMode,
+                    onToggleAutoOrientation = onToggleAutoOrientation,
+                    onSaveCustomUserAgents = onSaveCustomUserAgents,
                     onOpenSpotify = {
                         onOpenUrl(BlockifyUiState.DEFAULT_SPOTIFY_URL)
                         onClose()
                     },
-                    onOpenChromeLogin = {
-                        ChromeLoginHelper.openChromeLogin(context)
-                    },
+                    onOpenInAppLogin = onOpenInAppLogin,
+                    onImportSpotifyCookies = onImportSpotifyCookies,
                     onOpenThemes = { onSelectTab(PopupTab.THEMES) },
                     onOpenHelp = { onSelectTab(PopupTab.HELP) },
                     onDismissUpdateNotice = onDismissUpdateNotice
@@ -334,6 +359,14 @@ fun BlockifyPopupSheetContent(
                         onReloadPage()
                         onClose()
                     }
+                )
+
+                PopupTab.CLOAK -> CloakTabContent(
+                    activeCloakId = uiState.activeCloakId,
+                    showShieldOrb = uiState.showShieldOrb,
+                    onToggleShieldOrb = onToggleShieldOrb,
+                    onApplyCloakAlias = onApplyCloakAlias,
+                    onShowMessage = onShowMessage
                 )
 
                 PopupTab.RULES -> RulesTabContent(
@@ -406,13 +439,18 @@ private fun ShieldTabContent(
     onToggleCosmetic: (Boolean) -> Unit,
     onToggleElegantUi: (Boolean) -> Unit,
     onToggleDesktopMode: (Boolean) -> Unit,
+    onToggleAutoOrientation: (Boolean) -> Unit,
+    onSaveCustomUserAgents: (String, String) -> Unit,
     onOpenSpotify: () -> Unit,
-    onOpenChromeLogin: () -> Unit,
+    onOpenInAppLogin: () -> Unit,
+    onImportSpotifyCookies: (String) -> Unit,
     onOpenThemes: () -> Unit,
     onOpenHelp: () -> Unit,
     onDismissUpdateNotice: () -> Unit
 ) {
     val palette = LocalBlockifyPalette.current
+    var showUaDialog by remember { mutableStateOf(false) }
+    var showCookieDialog by remember { mutableStateOf(false) }
 
     Text(
         text = stringResource(R.string.block_ads_on),
@@ -545,21 +583,46 @@ private fun ShieldTabContent(
     )
 
     BlockifyToggleRow(
+        title = stringResource(R.string.auto_orientation_mode),
+        subtitle = stringResource(R.string.auto_orientation_mode_desc),
+        icon = Icons.Filled.ScreenRotation,
+        checked = uiState.autoOrientationMode,
+        onCheckedChange = onToggleAutoOrientation,
+        accentColor = palette.primary,
+        switchTestTag = "toggle_auto_orientation"
+    )
+
+    BlockifyToggleRow(
         title = stringResource(R.string.desktop_mode),
-        subtitle = stringResource(R.string.desktop_mode_desc),
+        subtitle = if (uiState.autoOrientationMode) {
+            "Managed automatically by orientation (turn off above to lock)"
+        } else {
+            stringResource(R.string.desktop_mode_desc)
+        },
         icon = Icons.Filled.DesktopWindows,
         checked = uiState.desktopMode,
-        onCheckedChange = onToggleDesktopMode,
+        onCheckedChange = { enabled ->
+            if (uiState.autoOrientationMode) onToggleAutoOrientation(false)
+            onToggleDesktopMode(enabled)
+        },
         accentColor = palette.secondary,
         switchTestTag = "toggle_desktop_mode"
     )
 
-    // Chrome Custom Tab Google Login helper card
+    // Custom User-Agents card
+    val hasCustomUa = uiState.customDesktopUa.isNotBlank() || uiState.customMobileUa.isNotBlank()
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape((palette.cardRadius - 4.dp).coerceAtLeast(12.dp)))
+            .clickable { showUaDialog = true }
+            .testTag("open_custom_ua_card"),
         shape = RoundedCornerShape((palette.cardRadius - 4.dp).coerceAtLeast(12.dp)),
         color = palette.surfaceElevated,
-        border = BorderStroke(1.dp, palette.secondary.copy(alpha = 0.35f))
+        border = BorderStroke(
+            1.dp,
+            if (hasCustomUa) palette.primary.copy(alpha = 0.45f) else palette.borderSubtle
+        )
     ) {
         Row(
             modifier = Modifier
@@ -568,35 +631,113 @@ private fun ShieldTabContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Filled.AccountCircle,
+                imageVector = Icons.Filled.Tune,
                 contentDescription = null,
-                tint = palette.secondary,
-                modifier = Modifier.size(28.dp)
+                tint = if (hasCustomUa) palette.primary else palette.secondary,
+                modifier = Modifier.size(22.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.google_login_title),
+                    text = "Custom User-Agents",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.textPrimary
                 )
                 Text(
-                    text = stringResource(R.string.google_login_desc),
+                    text = if (hasCustomUa) {
+                        "Custom UA active • Tap to edit Desktop & Mobile"
+                    } else {
+                        "Spotify-playable defaults • Tap to customize both modes"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = onOpenChromeLogin,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.secondary,
-                    contentColor = palette.bg
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.testTag("google_login_chrome_button")
+            Text(
+                text = "Edit",
+                style = MaterialTheme.typography.labelLarge,
+                color = palette.primary
+            )
+        }
+    }
+
+    // In-App Google / Spotify Login + Cookie Import card
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape((palette.cardRadius - 4.dp).coerceAtLeast(12.dp)),
+        color = palette.surfaceElevated,
+        border = BorderStroke(1.dp, palette.secondary.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.AccountCircle,
+                    contentDescription = null,
+                    tint = palette.secondary,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.google_login_title),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.google_login_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(stringResource(R.string.google_login_button), style = MaterialTheme.typography.labelLarge)
+                Button(
+                    onClick = onOpenInAppLogin,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.secondary,
+                        contentColor = palette.bg
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("google_login_in_app_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.google_login_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showCookieDialog = true },
+                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("import_spotify_cookie_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Cookie,
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Import Cookie",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.primary,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -608,6 +749,299 @@ private fun ShieldTabContent(
             onDismiss = onDismissUpdateNotice
         )
     }
+
+    if (showUaDialog) {
+        UserAgentEditorDialog(
+            initialDesktopUa = uiState.customDesktopUa,
+            initialMobileUa = uiState.customMobileUa,
+            onSave = { desktop, mobile ->
+                onSaveCustomUserAgents(desktop, mobile)
+                showUaDialog = false
+            },
+            onDismiss = { showUaDialog = false }
+        )
+    }
+
+    if (showCookieDialog) {
+        CookieImportDialog(
+            onImport = { raw ->
+                onImportSpotifyCookies(raw)
+                showCookieDialog = false
+            },
+            onDismiss = { showCookieDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun UserAgentEditorDialog(
+    initialDesktopUa: String,
+    initialMobileUa: String,
+    onSave: (String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalBlockifyPalette.current
+    var desktopText by remember { mutableStateOf(initialDesktopUa) }
+    var mobileText by remember { mutableStateOf(initialMobileUa) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surfaceElevated,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = {
+            Text(
+                text = "Custom User-Agents",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Leave blank to use Spotify-playable defaults.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+
+                Text(
+                    text = "Desktop Mode (Landscape)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.primary
+                )
+                OutlinedTextField(
+                    value = desktopText,
+                    onValueChange = { desktopText = it },
+                    placeholder = {
+                        Text(
+                            text = AdBlockEngine.DESKTOP_CHROME_UA,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp
+                    ),
+                    maxLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.primary,
+                        unfocusedBorderColor = palette.border,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_desktop_ua_input")
+                )
+
+                Text(
+                    text = "Mobile / Portrait Mode",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.secondary
+                )
+                OutlinedTextField(
+                    value = mobileText,
+                    onValueChange = { mobileText = it },
+                    placeholder = {
+                        Text(
+                            text = AdBlockEngine.MOBILE_SPOTIFY_UA,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp
+                    ),
+                    maxLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.secondary,
+                        unfocusedBorderColor = palette.border,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_mobile_ua_input")
+                )
+
+                Text(
+                    text = "Quick Presets",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AdBlockEngine.UA_PRESETS.forEach { preset ->
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .clickable {
+                                    if (preset.isDesktop) {
+                                        desktopText = preset.userAgent
+                                    } else {
+                                        mobileText = preset.userAgent
+                                    }
+                                },
+                            shape = RoundedCornerShape(50.dp),
+                            color = palette.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (preset.isDesktop) palette.primary.copy(alpha = 0.45f)
+                                else palette.secondary.copy(alpha = 0.45f)
+                            )
+                        ) {
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (preset.isDesktop) palette.primary else palette.secondary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = {
+                        desktopText = ""
+                        mobileText = ""
+                    },
+                    modifier = Modifier.testTag("reset_ua_button")
+                ) {
+                    Text("Reset", color = palette.textSecondary)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(desktopText.trim(), mobileText.trim()) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.bg
+                ),
+                modifier = Modifier.testTag("save_ua_button")
+            ) {
+                Text("Save & Reload")
+            }
+        }
+    )
+}
+
+@Composable
+private fun CookieImportDialog(
+    onImport: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalBlockifyPalette.current
+    var cookieText by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surfaceElevated,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = {
+            Text(
+                text = "Import Spotify Session",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "If Google asks for a passkey or blocks WebView, paste your sp_dc cookie value, full Cookie header, or Cookie-Editor JSON from a signed-in browser.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+                OutlinedTextField(
+                    value = cookieText,
+                    onValueChange = { cookieText = it },
+                    placeholder = {
+                        Text(
+                            text = "sp_dc=AQB... or raw token",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp
+                    ),
+                    minLines = 3,
+                    maxLines = 6,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.primary,
+                        unfocusedBorderColor = palette.border,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cookie_import_input")
+                )
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                        if (!clip.isNullOrBlank()) {
+                            cookieText = clip
+                        }
+                    },
+                    border = BorderStroke(1.dp, palette.border),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("paste_cookie_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentPaste,
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Paste from clipboard", color = palette.textPrimary)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = palette.textSecondary)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onImport(cookieText) },
+                enabled = cookieText.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.bg
+                ),
+                modifier = Modifier.testTag("confirm_import_cookie_button")
+            ) {
+                Text("Import & Reload")
+            }
+        }
+    )
 }
 
 @Composable
