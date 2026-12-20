@@ -137,7 +137,7 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         BlockifyWidgetUpdater.updateAll(getApplication())
     }
 
-    fun evaluateRequest(url: String, pageHost: String): WebResourceResponse? {
+    fun evaluateRequest(url: String, pageHost: String, originHeader: String? = null): WebResourceResponse? {
         val snapshot = _uiState.value
         val decision = adBlockEngine.shouldBlock(
             requestUrl = url,
@@ -155,7 +155,7 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
             reason = decision.reason,
             isAdMute = false
         )
-        return adBlockEngine.createNoopResponse(decision.noopKind)
+        return adBlockEngine.createNoopResponse(decision.noopKind, originHeader)
     }
 
     fun onAdBreakChanged(isAdActive: Boolean, sourceLabel: String) {

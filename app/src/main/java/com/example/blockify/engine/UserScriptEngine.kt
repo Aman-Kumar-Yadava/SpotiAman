@@ -96,7 +96,6 @@ object UserScriptEngine {
                         border-radius: 14px !important;
                     }
                 `);
-                console.log('[Blockify Userscript] UI Tweaker active');
             """.trimIndent()
         )
     )
@@ -176,78 +175,130 @@ object UserScriptEngine {
         url: String,
         runAtFilter: ScriptRunAt? = null
     ): String {
-        val sb = StringBuilder()
-        sb.append(
-            """
-            (function() {
-                window.__blockifyRanScripts = window.__blockifyRanScripts || {};
-                window.__blockifyCssIds = window.__blockifyCssIds || {};
-                if (typeof window.GM_addStyle !== 'function') {
-                    window.GM_addStyle = function(css) {
-                        var s = document.createElement('style');
-                        s.textContent = css;
-                        (document.head || document.documentElement).appendChild(s);
-                        return s;
-                    };
-                }
-            """.trimIndent()
-        ).append("\n")
-
-        // Collect IDs of active CSS scripts for cleanup
+        val matchingScripts = scripts.filter { script ->
+            script.isEnabled &&
+                matchesUrl(script.matchPattern, url) &&
+                (runAtFilter == null || script.runAt == runAtFilter) &&
+                script.code.isNotBlank()
+        }
         val activeCssIds = scripts
             .filter { it.isEnabled && it.isCssOnly && matchesUrl(it.matchPattern, url) }
-            .map { "blockify-us-${safeDomId(it.id)}" }
+            .map { safeDomId(it.id) }
             .toSet()
 
-        // Remove any previously injected CSS style tags whose script was disabled or deleted
+        // If no scripts match and we only need cleanup (which is a no-op if registry doesn't exist),
+        // emit nothing at all on initial page loads to avoid leaving any JS footprint.
+        val cleanupOnly = matchingScripts.isEmpty()
+
+        val sb = StringBuilder()
+        sb.append(
+            if (cleanupOnly) {
+                """
+                (function() {
+                    var KEY = Symbol.for('__ms_us');
+                    var reg = document[KEY];
+                    if (!reg) return;
+                """.trimIndent()
+            } else {
+                """
+                (function() {
+                    var KEY = Symbol.for('__ms_us');
+                    var reg = document[KEY];
+                    if (!reg) {
+                        reg = { ran: Object.create(null), sheets: Object.create(null), els: Object.create(null) };
+                        Object.defineProperty(document, KEY, {
+                            value: reg,
+                            enumerable: false,
+                            configurable: false,
+                            writable: false
+                        });
+                    }
+                    function localAddStyle(css) {
+                        try {
+                            if (typeof CSSStyleSheet === 'function' && document.adoptedStyleSheets) {
+                                var s = new CSSStyleSheet();
+                                s.replaceSync(css);
+                                document.adoptedStyleSheets = document.adoptedStyleSheets.concat([s]);
+                                return s;
+                            }
+                        } catch (e) {}
+                        var el = document.createElement('style');
+                        el.textContent = css;
+                        (document.head || document.documentElement).appendChild(el);
+                        return el;
+                    }
+                """.trimIndent()
+            }
+        ).append("\n")
+
+        // Remove stylesheets belonging to disabled or deleted CSS scripts
         sb.append(
             """
                 var activeCss = ${JSONObject.quote(activeCssIds.joinToString(","))}.split(',').filter(Boolean);
-                var existingStyles = document.querySelectorAll('style[data-blockify-userscript="true"]');
-                for (var si = 0; si < existingStyles.length; si++) {
-                    var el = existingStyles[si];
-                    if (activeCss.indexOf(el.id) === -1) el.remove();
+                var activeMap = Object.create(null);
+                for (var ai = 0; ai < activeCss.length; ai++) activeMap[activeCss[ai]] = true;
+                for (var sk in reg.sheets) {
+                    if (!activeMap[sk]) {
+                        var oldSheet = reg.sheets[sk];
+                        try {
+                            document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function(x) { return x !== oldSheet; });
+                        } catch (e) {}
+                        delete reg.sheets[sk];
+                    }
+                }
+                for (var ek in reg.els) {
+                    if (!activeMap[ek]) {
+                        var oldEl = reg.els[ek];
+                        if (oldEl && oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
+                        delete reg.els[ek];
+                    }
                 }
             """.trimIndent()
         ).append("\n")
 
-        scripts.forEach { script ->
-            if (!script.isEnabled) return@forEach
-            if (!matchesUrl(script.matchPattern, url)) return@forEach
-            if (runAtFilter != null && script.runAt != runAtFilter) return@forEach
+        matchingScripts.forEach { script ->
             val code = script.code.trim()
-            if (code.isEmpty()) return@forEach
-
+            val sid = safeDomId(script.id)
             if (script.isCssOnly) {
-                val domId = "blockify-us-${safeDomId(script.id)}"
                 val quotedCss = JSONObject.quote(code)
                 sb.append(
                     """
                     try {
-                        var cssEl = document.getElementById('$domId');
-                        if (!cssEl) {
-                            cssEl = document.createElement('style');
-                            cssEl.id = '$domId';
-                            cssEl.setAttribute('data-blockify-userscript', 'true');
-                            (document.head || document.documentElement).appendChild(cssEl);
-                        }
                         var nextCss = $quotedCss;
-                        if (cssEl.textContent !== nextCss) cssEl.textContent = nextCss;
-                    } catch (e) { console.error('[Blockify CSS Error: ${safeLabel(script.name)}]', e); }
+                        if (typeof CSSStyleSheet === 'function' && document.adoptedStyleSheets) {
+                            var sh = reg.sheets['$sid'];
+                            if (!sh) {
+                                sh = new CSSStyleSheet();
+                                sh.replaceSync(nextCss);
+                                reg.sheets['$sid'] = sh;
+                                document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
+                            } else if (sh.__lastCss !== nextCss) {
+                                sh.replaceSync(nextCss);
+                            }
+                            sh.__lastCss = nextCss;
+                        } else {
+                            var se = reg.els['$sid'];
+                            if (!se) {
+                                se = document.createElement('style');
+                                (document.head || document.documentElement).appendChild(se);
+                                reg.els['$sid'] = se;
+                            }
+                            if (se.textContent !== nextCss) se.textContent = nextCss;
+                        }
+                    } catch (e) {}
                     """.trimIndent()
                 ).append("\n")
             } else {
-                val versionKey = "${safeDomId(script.id)}_${script.updatedAtMs}_${code.hashCode()}"
+                val versionKey = "${sid}_${script.updatedAtMs}_${code.hashCode()}"
                 val quotedCode = JSONObject.quote(code)
-                val safeName = safeLabel(script.name)
                 sb.append(
                     """
                     try {
-                        if (!window.__blockifyRanScripts['$versionKey']) {
-                            window.__blockifyRanScripts['$versionKey'] = true;
-                            (new Function('GM_addStyle', $quotedCode))(window.GM_addStyle);
+                        if (!reg.ran['$versionKey']) {
+                            reg.ran['$versionKey'] = true;
+                            (new Function('GM_addStyle', $quotedCode))(localAddStyle);
                         }
-                    } catch (e) { console.error('[Blockify JS Error: $safeName]', e); }
+                    } catch (e) {}
                     """.trimIndent()
                 ).append("\n")
             }

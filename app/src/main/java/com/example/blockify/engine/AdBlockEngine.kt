@@ -79,10 +79,6 @@ class AdBlockEngine(private val context: Context) {
     private val coreUrlPatterns = listOf(
         "/pagead/",
         "/api/adserver/",
-        "/ad-logic/",
-        "/ads/audio",
-        "/ads/v2/",
-        "/ad_event/",
         "doubleclick.net/gampad",
         "googleads.g.doubleclick.net",
         "spotify.com/storage-resolve/files/audio/interactive/ad"
@@ -142,8 +138,7 @@ class AdBlockEngine(private val context: Context) {
     private val spotifyAdSubdomains = setOf(
         "adstudio.spotify.com",
         "audio-sp-ad.pscdn.co",
-        "ads.spotify.com",
-        "analytics.spotify.com"
+        "ads.spotify.com"
     )
 
     suspend fun loadFilters(): Map<String, Int> = withContext(Dispatchers.IO) {
@@ -206,12 +201,14 @@ class AdBlockEngine(private val context: Context) {
             return BlockDecision(false)
         }
 
-        // Only allow essential Spotify hosts if they don't hit an explicit ad URL path
-        val hasAdPath = coreUrlPatterns.any { lowerUrl.contains(it) }
-        if (!hasAdPath && isEssentialSpotifyHost(reqHost)) {
+        // Only match explicit Spotify audio-ad storage path; never block regional spclient control APIs
+        val isExplicitSpotifyAudioAd =
+            lowerUrl.contains("spotify.com/storage-resolve/files/audio/interactive/ad")
+        if (!isExplicitSpotifyAudioAd && isEssentialSpotifyHost(reqHost)) {
             return BlockDecision(false)
         }
 
+        val hasAdPath = coreUrlPatterns.any { lowerUrl.contains(it) }
         val kind = detectNoopKind(lowerUrl)
 
         // 1. Core Spotify Rules (ruleset_0)
@@ -223,14 +220,14 @@ class AdBlockEngine(private val context: Context) {
                 return BlockDecision(true, reqHost, "Core Ad URL Filter", kind)
             }
             if (lowerPageHost.contains("spotify.com") &&
-                (reqHost.contains("adclick") || reqHost.contains("adeventtracker") || reqHost.contains("analytics.spotify"))
+                (reqHost.contains("adclick") || reqHost.contains("adeventtracker"))
             ) {
                 return BlockDecision(true, reqHost, "Spotify Ad Telemetry", kind)
             }
         }
 
-        // Don't apply aggressive generic lists against the page's own root domain
-        if (reqHost == lowerPageHost || (lowerPageHost.endsWith("spotify.com") && reqHost.endsWith("spotify.com") && !hasAdPath)) {
+        // Never apply generic third-party lists against Spotify's own domain family
+        if (reqHost == lowerPageHost || (lowerPageHost.endsWith("spotify.com") && reqHost.endsWith("spotify.com") && !isExplicitSpotifyAudioAd)) {
             return BlockDecision(false)
         }
 
@@ -262,11 +259,23 @@ class AdBlockEngine(private val context: Context) {
         return BlockDecision(false)
     }
 
-    fun createNoopResponse(kind: NoopKind): WebResourceResponse {
-        val headers = mapOf(
-            "Access-Control-Allow-Origin" to "*",
-            "Cache-Control" to "no-store"
-        )
+    fun createNoopResponse(kind: NoopKind, originHeader: String? = null): WebResourceResponse {
+        val headers = LinkedHashMap<String, String>(4)
+        headers["Cache-Control"] = "no-store"
+        val cleanOrigin = originHeader?.trim()?.takeIf {
+            it.startsWith("https://") || it.startsWith("http://")
+        }
+        if (cleanOrigin != null) {
+            val originOnly = runCatching {
+                val u = Uri.parse(cleanOrigin)
+                if (u.scheme != null && u.host != null) "${u.scheme}://${u.host}" else null
+            }.getOrNull()
+            if (originOnly != null) {
+                headers["Access-Control-Allow-Origin"] = originOnly
+                headers["Access-Control-Allow-Credentials"] = "true"
+                headers["Vary"] = "Origin"
+            }
+        }
         return when (kind) {
             NoopKind.VIDEO_MP4 -> assetResponse("blockify/noop-1s.mp4", "video/mp4", headers)
             NoopKind.AUDIO_MP3 -> assetResponse("blockify/noop-0.1s.mp3", "audio/mpeg", headers)
@@ -384,131 +393,176 @@ class AdBlockEngine(private val context: Context) {
         }
         return """
             (function() {
-                window.__blockifyAutoMute = $muteFlag;
-                window.__blockifyCosmetic = $cssFlag;
-                window.__blockifyElegantUi = $uiFlag;
-                window.__blockifyThemeId = '${theme.id}';
+                var KEY = Symbol.for('__ms_c');
+                var ctx = document[KEY];
+                if (!ctx) {
+                    ctx = {
+                        autoMute: $muteFlag,
+                        cosmetic: $cssFlag,
+                        elegantUi: $uiFlag,
+                        themeId: '${theme.id}',
+                        installed: false,
+                        cosmeticSheet: null,
+                        themeSheet: null,
+                        fallbackCosmetic: null,
+                        fallbackTheme: null,
+                        viewportSet: false
+                    };
+                    Object.defineProperty(document, KEY, {
+                        value: ctx,
+                        enumerable: false,
+                        configurable: false,
+                        writable: false
+                    });
+                } else {
+                    ctx.autoMute = $muteFlag;
+                    ctx.cosmetic = $cssFlag;
+                    ctx.elegantUi = $uiFlag;
+                    ctx.themeId = '${theme.id}';
+                }
 
-                function applySpotifyCss() {
-                    var existing = document.getElementById('blockify-spotify-css');
-                    if (!window.__blockifyCosmetic) {
-                        if (existing) existing.remove();
-                    } else if (!existing) {
-                        var style = document.createElement('style');
-                        style.id = 'blockify-spotify-css';
-                        style.textContent = `
-                            button[title="Upgrade to Premium"],
-                            button[aria-label="Upgrade to Premium"],
-                            a[href="/download"],
-                            [data-testid="ad-companion-card"],
-                            [data-testid="ad-companion-card-tagline"],
-                            [data-testid="home-ad-banner"],
-                            .notistack-CollapseWrapper {
-                                display: none !important;
+                function setSheet(slotName, fallbackSlot, cssText, enabled) {
+                    try {
+                        if (typeof CSSStyleSheet === 'function' && document.adoptedStyleSheets) {
+                            var sheet = ctx[slotName];
+                            if (!enabled) {
+                                if (sheet) {
+                                    document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function(s) { return s !== sheet; });
+                                    ctx[slotName] = null;
+                                }
+                                return;
                             }
-                        `;
-                        (document.head || document.documentElement).appendChild(style);
-                    }
+                            if (!sheet) {
+                                sheet = new CSSStyleSheet();
+                                sheet.replaceSync(cssText);
+                                ctx[slotName] = sheet;
+                                document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
+                            } else if (sheet.__lastCss !== cssText) {
+                                sheet.replaceSync(cssText);
+                            }
+                            sheet.__lastCss = cssText;
+                            return;
+                        }
+                    } catch (e) {}
+                    try {
+                        var el = ctx[fallbackSlot];
+                        if (!enabled) {
+                            if (el && el.parentNode) el.parentNode.removeChild(el);
+                            ctx[fallbackSlot] = null;
+                            return;
+                        }
+                        if (!el) {
+                            el = document.createElement('style');
+                            (document.head || document.documentElement).appendChild(el);
+                            ctx[fallbackSlot] = el;
+                        }
+                        if (el.textContent !== cssText) el.textContent = cssText;
+                    } catch (e) {}
+                }
 
-                    // Dynamic theme styling for Spotify Web (Pixel / One UI 9 / ColorOS 17 / Xiaomi)
-                    var elegantEl = document.getElementById('blockify-elegant-ui');
-                    if (!window.__blockifyElegantUi) {
-                        if (elegantEl) elegantEl.remove();
-                    } else {
+                var cosmeticCss = `
+                    button[title="Upgrade to Premium"],
+                    button[aria-label="Upgrade to Premium"],
+                    a[href="/download"],
+                    [data-testid="ad-companion-card"],
+                    [data-testid="ad-companion-card-tagline"],
+                    [data-testid="home-ad-banner"],
+                    .notistack-CollapseWrapper {
+                        display: none !important;
+                    }
+                `;
+
+                var targetCss = `
+                    :root {
+                        --background-base: ${theme.bgHex} !important;
+                        --background-highlight: ${theme.surfaceElevatedHex} !important;
+                        --background-press: ${theme.surfaceHighHex} !important;
+                        --background-elevated-base: ${theme.surfaceHex} !important;
+                        --background-elevated-highlight: ${theme.surfaceHighHex} !important;
+                        --background-tinted-base: $accentTint08 !important;
+                        --background-tinted-highlight: $accentTint14 !important;
+                        --text-bright-accent: ${theme.accentHex} !important;
+                        --essential-bright-accent: ${theme.accentHex} !important;
+                        --essential-positive: ${theme.accentHex} !important;
+                    }
+                    html, body {
+                        background-color: ${theme.bgHex} !important;
+                        -webkit-tap-highlight-color: transparent !important;
+                        overscroll-behavior-y: contain !important;
+                    }
+                    [data-testid="now-playing-bar"],
+                    footer[data-testid="now-playing-bar"] {
+                        background: linear-gradient(180deg, $surfaceElev92, $bg98) !important;
+                        backdrop-filter: blur(18px) !important;
+                        border-top: 1px solid $accentTint16 !important;
+                    }
+                    [data-testid="cover-art-image"],
+                    [data-testid="now-playing-widget"] img {
+                        border-radius: ${cardRadiusPx}px !important;
+                    }
+                    [data-testid="control-button-playpause"] {
+                        box-shadow: 0 4px 14px $accentTint25 !important;
+                    }
+                    [data-testid="global-nav-bar"] a[href="/download"],
+                    [data-testid="signup-bar"],
+                    [data-testid="footer-div"] {
+                        display: none !important;
+                    }
+                    ::-webkit-scrollbar { width: 4px !important; height: 4px !important; }
+                    ::-webkit-scrollbar-thumb { background: $accentTint32 !important; border-radius: 99px !important; }
+                    ::-webkit-scrollbar-track { background: transparent !important; }
+                `;
+
+                function applyStyles() {
+                    setSheet('cosmeticSheet', 'fallbackCosmetic', cosmeticCss, !!ctx.cosmetic);
+                    setSheet('themeSheet', 'fallbackTheme', targetCss, !!ctx.elegantUi);
+                    if (ctx.elegantUi && !ctx.viewportSet) {
+                        var desiredVp = 'width=device-width, initial-scale=1.0, maximum-scale=1.5, viewport-fit=cover';
                         var vp = document.querySelector('meta[name="viewport"]');
                         if (!vp) {
                             vp = document.createElement('meta');
                             vp.name = 'viewport';
+                            vp.setAttribute('content', desiredVp);
                             (document.head || document.documentElement).appendChild(vp);
+                        } else if (vp.getAttribute('content') !== desiredVp) {
+                            vp.setAttribute('content', desiredVp);
                         }
-                        vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.5, viewport-fit=cover');
-
-                        if (!elegantEl) {
-                            elegantEl = document.createElement('style');
-                            elegantEl.id = 'blockify-elegant-ui';
-                            (document.head || document.documentElement).appendChild(elegantEl);
-                        }
-                        var targetCss = `
-                            :root {
-                                --background-base: ${theme.bgHex} !important;
-                                --background-highlight: ${theme.surfaceElevatedHex} !important;
-                                --background-press: ${theme.surfaceHighHex} !important;
-                                --background-elevated-base: ${theme.surfaceHex} !important;
-                                --background-elevated-highlight: ${theme.surfaceHighHex} !important;
-                                --background-tinted-base: $accentTint08 !important;
-                                --background-tinted-highlight: $accentTint14 !important;
-                                --text-bright-accent: ${theme.accentHex} !important;
-                                --essential-bright-accent: ${theme.accentHex} !important;
-                                --essential-positive: ${theme.accentHex} !important;
-                            }
-                            html, body {
-                                background-color: ${theme.bgHex} !important;
-                                -webkit-tap-highlight-color: transparent !important;
-                                overscroll-behavior-y: contain !important;
-                            }
-                            [data-testid="now-playing-bar"],
-                            footer[data-testid="now-playing-bar"] {
-                                background: linear-gradient(180deg, $surfaceElev92, $bg98) !important;
-                                backdrop-filter: blur(18px) !important;
-                                border-top: 1px solid $accentTint16 !important;
-                            }
-                            [data-testid="cover-art-image"],
-                            [data-testid="now-playing-widget"] img {
-                                border-radius: ${cardRadiusPx}px !important;
-                            }
-                            [data-testid="control-button-playpause"] {
-                                box-shadow: 0 4px 14px $accentTint25 !important;
-                            }
-                            [data-testid="global-nav-bar"] a[href="/download"],
-                            [data-testid="signup-bar"],
-                            [data-testid="footer-div"] {
-                                display: none !important;
-                            }
-                            ::-webkit-scrollbar { width: 4px !important; height: 4px !important; }
-                            ::-webkit-scrollbar-thumb { background: $accentTint32 !important; border-radius: 99px !important; }
-                            ::-webkit-scrollbar-track { background: transparent !important; }
-                        `;
-                        if (elegantEl.textContent !== targetCss) {
-                            elegantEl.textContent = targetCss;
-                        }
+                        ctx.viewportSet = true;
                     }
                 }
 
-                // Expose remote playback commands for Android Notification Player & 5 Home Widgets
-                window.__blockifyCmd = function(cmd, value) {
+                applyStyles();
+
+                if (ctx.installed) return;
+                ctx.installed = true;
+
+                function sendEvent(payload) {
                     try {
-                        if (cmd === 'toggle') {
-                            var btn = document.querySelector('[data-testid="control-button-playpause"]');
-                            if (btn) { btn.click(); return; }
-                            var m = document.querySelector('audio, video');
-                            if (m) { if (m.paused) m.play(); else m.pause(); }
-                        } else if (cmd === 'next') {
-                            var n = document.querySelector('[data-testid="control-button-skip-forward"]');
-                            if (n) n.click();
-                        } else if (cmd === 'prev') {
-                            var p = document.querySelector('[data-testid="control-button-skip-back"]');
-                            if (p) p.click();
-                        } else if (cmd === 'seek' && typeof value === 'number') {
-                            var media = document.querySelector('audio, video');
-                            if (media && isFinite(media.duration) && media.duration > 0) {
-                                media.currentTime = Math.min(media.duration, Math.max(0, value / 1000));
-                            }
+                        var port = window._appMediaPort;
+                        if (!port) return;
+                        if (typeof port.postMessage === 'function') {
+                            port.postMessage(JSON.stringify(payload));
+                        } else if (payload.type === 'ad' && typeof port.onAdBreakChanged === 'function') {
+                            port.onAdBreakChanged(!!payload.active, payload.source || 'Spotify Web');
+                        } else if (payload.type === 'meta' && typeof port.onPlaybackMetadata === 'function') {
+                            port.onPlaybackMetadata(
+                                payload.title || 'Spotify Web',
+                                payload.artist || 'Spotify',
+                                payload.art || '',
+                                !!payload.playing,
+                                payload.posMs || 0,
+                                payload.durMs || 0
+                            );
                         }
                     } catch (e) {}
-                };
+                }
 
-                applySpotifyCss();
-
-                if (window.__blockifyAndroidInstalled) return;
-                window.__blockifyAndroidInstalled = true;
-
-                // Port of Blockify content_script.js mutify() detector
                 var SPOTIFY_PANEL_ID = 'Desktop_PanelContainer_Id';
                 var SPOTIFY_AD_BREAK_SNIPPET = 'Your music will continue after the break';
                 var lastAdState = null;
                 var debounceTimer = null;
 
-                function spotifyPanelIndicatesAdBreak() {
+                function panelIndicatesAdBreak() {
                     var panel = document.getElementById(SPOTIFY_PANEL_ID);
                     if (panel) {
                         if ((panel.textContent || '').indexOf(SPOTIFY_AD_BREAK_SNIPPET) !== -1) return true;
@@ -519,13 +573,6 @@ class AdBlockEngine(private val context: Context) {
                         return true;
                     }
                     return false;
-                }
-
-                function setPageMediaMuted(muted) {
-                    var nodes = document.querySelectorAll('audio, video');
-                    for (var i = 0; i < nodes.length; i++) {
-                        nodes[i].muted = muted;
-                    }
                 }
 
                 function parseTimeToMs(str) {
@@ -591,55 +638,55 @@ class AdBlockEngine(private val context: Context) {
                         if (key === lastMetaKey) return;
                         lastMetaKey = key;
 
-                        if (window.AndroidBlockify && window.AndroidBlockify.onPlaybackMetadata) {
-                            window.AndroidBlockify.onPlaybackMetadata(
-                                title || 'Spotify Web',
-                                artist || 'Spotify',
-                                art || '',
-                                !!isPlaying,
-                                posMs,
-                                durMs
-                            );
-                        }
+                        sendEvent({
+                            type: 'meta',
+                            title: title || 'Spotify Web',
+                            artist: artist || 'Spotify',
+                            art: art || '',
+                            playing: !!isPlaying,
+                            posMs: posMs,
+                            durMs: durMs
+                        });
                     } catch (e) {}
                 }
 
+                // Ad-break muting runs strictly through Android AudioManager (never mutates audio.muted)
                 function syncAdBreak() {
-                    applySpotifyCss();
-                    reportPlaybackMetadata();
-                    if (!window.__blockifyAutoMute) {
+                    if (!ctx.autoMute) {
                         if (lastAdState === true) {
                             lastAdState = false;
-                            setPageMediaMuted(false);
-                            if (window.AndroidBlockify) window.AndroidBlockify.onAdBreakChanged(false, 'Spotify');
+                            sendEvent({ type: 'ad', active: false, source: 'Spotify' });
                         }
                         return;
                     }
-                    var adActive = spotifyPanelIndicatesAdBreak();
+                    var adActive = panelIndicatesAdBreak();
                     if (adActive === lastAdState) return;
                     lastAdState = adActive;
-                    setPageMediaMuted(adActive);
-                    if (window.AndroidBlockify) {
-                        window.AndroidBlockify.onAdBreakChanged(adActive, 'Spotify Web');
-                    }
+                    sendEvent({ type: 'ad', active: adActive, source: 'Spotify Web' });
                 }
 
-                setInterval(reportPlaybackMetadata, 1500);
+                setInterval(function() {
+                    reportPlaybackMetadata();
+                    syncAdBreak();
+                }, 1500);
 
-                if (document.body) {
+                function startObserver() {
+                    if (!document.body) return;
                     var observer = new MutationObserver(function() {
                         if (debounceTimer) clearTimeout(debounceTimer);
-                        debounceTimer = setTimeout(syncAdBreak, 350);
+                        debounceTimer = setTimeout(syncAdBreak, 600);
                     });
                     observer.observe(document.body, {
                         childList: true,
-                        subtree: true,
-                        characterData: true,
-                        attributes: true
+                        subtree: true
                     });
                     syncAdBreak();
+                }
+
+                if (document.body) {
+                    startObserver();
                 } else {
-                    window.addEventListener('DOMContentLoaded', syncAdBreak);
+                    window.addEventListener('DOMContentLoaded', startObserver);
                 }
             })();
         """.trimIndent()
@@ -658,34 +705,33 @@ class AdBlockEngine(private val context: Context) {
 
     companion object {
         const val DESKTOP_CHROME_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
 
-        // Spotify Web rejects UAs containing "Android ... Mobile" or "; wv" with an "Open in App" wall.
-        // Using a clean desktop-capable Chrome UA without the "Mobile" token keeps playback working in portrait orientation.
+        // Regular Android 17 Chrome UA (reduced UA format, no "; wv" or "Mobile" token)
         const val MOBILE_SPOTIFY_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 17; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
 
-        // Clean Chrome UA (no "; wv" or "Version/4.0") for in-app Google Sign-In WebView popup
+        // Clean Android 17 Chrome mobile UA (no "; wv" or "Version/4.0") for Google Sign-In
         const val OAUTH_CLEAN_UA =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 17; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36"
 
         val UA_PRESETS = listOf(
             UaPreset("Chrome Windows (Desktop)", DESKTOP_CHROME_UA, true),
             UaPreset(
                 "Chrome macOS (Desktop)",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
                 true
             ),
-            UaPreset("Firefox Linux (Desktop)", "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", true),
-            UaPreset("Chrome Linux (Portrait Playable)", MOBILE_SPOTIFY_UA, false),
+            UaPreset("Chrome Linux (Desktop)", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36", true),
+            UaPreset("Chrome Android 17 (Portrait)", MOBILE_SPOTIFY_UA, false),
             UaPreset(
-                "Chrome Android Tablet",
-                "Mozilla/5.0 (Linux; Android 14; SM-X910) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Chrome Android 17 Tablet",
+                "Mozilla/5.0 (Linux; Android 17; SM-X920) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
                 false
             ),
             UaPreset(
                 "Safari iPadOS",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
                 false
             )
         )

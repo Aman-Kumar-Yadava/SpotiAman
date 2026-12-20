@@ -3,12 +3,10 @@ package com.example.blockify.ui.screens
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.media.MediaDrm
 import android.net.Uri
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
-import java.util.UUID
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -23,7 +21,6 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,14 +31,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,15 +65,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.example.blockify.R
 import com.example.blockify.data.BlockifyUiState
 import com.example.blockify.data.ScriptRunAt
 import com.example.blockify.engine.AdBlockEngine
+import com.example.blockify.engine.ChromeEnvironment
 import com.example.blockify.media.MediaCommand
 import com.example.blockify.media.PlaybackBus
 import com.example.blockify.ui.BlockifyViewModel
 import com.example.blockify.ui.ChromeLoginHelper
 import com.example.blockify.ui.theme.LocalBlockifyPalette
+import org.json.JSONObject
+
+private const val MEDIA_PORT_NAME = "_appMediaPort"
 
 class WebPlayerController {
     var webView: WebView? = null
@@ -121,12 +122,23 @@ class WebPlayerController {
         }
     }
 
+    // Dispatched via self-contained IIFE with zero persistent window.* globals
     fun sendMediaCommand(command: MediaCommand) {
         val script = when (command) {
-            MediaCommand.PlayPause -> "window.__blockifyCmd && window.__blockifyCmd('toggle');"
-            MediaCommand.Next -> "window.__blockifyCmd && window.__blockifyCmd('next');"
-            MediaCommand.Previous -> "window.__blockifyCmd && window.__blockifyCmd('prev');"
-            is MediaCommand.SeekTo -> "window.__blockifyCmd && window.__blockifyCmd('seek', ${command.positionMs});"
+            MediaCommand.PlayPause -> """
+                (function(){
+                    var b=document.querySelector('[data-testid="control-button-playpause"]');
+                    if(b){b.click();return;}
+                    var m=document.querySelector('audio,video');
+                    if(m){if(m.paused)m.play();else m.pause();}
+                })();
+            """.trimIndent()
+            MediaCommand.Next ->
+                "(function(){var n=document.querySelector('[data-testid=\"control-button-skip-forward\"]');if(n)n.click();})();"
+            MediaCommand.Previous ->
+                "(function(){var p=document.querySelector('[data-testid=\"control-button-skip-back\"]');if(p)p.click();})();"
+            is MediaCommand.SeekTo ->
+                "(function(){var m=document.querySelector('audio,video');if(m&&isFinite(m.duration)&&m.duration>0)m.currentTime=Math.min(m.duration,Math.max(0,${command.positionMs}/1000));})();"
             MediaCommand.ToggleShield -> null
         }
         if (script != null) {
@@ -135,7 +147,7 @@ class WebPlayerController {
     }
 }
 
-private class BlockifyJsBridge(
+private class MediaPortBridge(
     private val onAdBreakCallback: (Boolean, String) -> Unit,
     private val onMetadataCallback: (String, String, String, Boolean, Long, Long) -> Unit
 ) {
@@ -157,23 +169,6 @@ private class BlockifyJsBridge(
     }
 }
 
-private val WIDEVINE_UUID = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
-
-private const val NO_WIDEVINE_GUARD_JS = """
-(function() {
-  if (window.__blockifyWidevineGuarded) return;
-  window.__blockifyWidevineGuarded = true;
-  if (!navigator.requestMediaKeySystemAccess) return;
-  const orig = navigator.requestMediaKeySystemAccess.bind(navigator);
-  navigator.requestMediaKeySystemAccess = function(keySystem, configs) {
-    if (typeof keySystem === 'string' && keySystem.toLowerCase().indexOf('widevine') !== -1) {
-      return Promise.reject(new DOMException('Widevine DRM is not supported on this device.', 'NotSupportedError'));
-    }
-    return orig(keySystem, configs);
-  };
-})();
-"""
-
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SpotifyWebScreen(
@@ -194,18 +189,6 @@ fun SpotifyWebScreen(
     var oauthPopupWebView by remember { mutableStateOf<WebView?>(null) }
     var oauthTitle by remember { mutableStateOf("Sign in to Spotify") }
     var oauthProgress by remember { mutableIntStateOf(0) }
-
-    // Only treat Widevine as missing if MediaDrm cleanly reports false (never block if query throws)
-    val widevineConfirmedMissing = remember {
-        try {
-            !MediaDrm.isCryptoSchemeSupported(WIDEVINE_UUID)
-        } catch (_: Throwable) {
-            false
-        }
-    }
-    var showDrmNotice by remember(widevineConfirmedMissing) {
-        mutableStateOf(widevineConfirmedMissing)
-    }
 
     fun safeBgColor(): Int = try {
         android.graphics.Color.parseColor(uiState.selectedTheme.bgHex)
@@ -236,6 +219,28 @@ fun SpotifyWebScreen(
         return host == "open.spotify.com" && !path.startsWith("/login") && !path.startsWith("/signup")
     }
 
+    fun handlePortJson(raw: String, postFn: (Runnable) -> Unit) {
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        when (obj.optString("type")) {
+            "ad" -> {
+                val active = obj.optBoolean("active", false)
+                val source = obj.optString("source", "Spotify Web")
+                postFn(Runnable { currentViewModel.onAdBreakChanged(active, source) })
+            }
+            "meta" -> {
+                val title = obj.optString("title", "Spotify Web")
+                val artist = obj.optString("artist", "Spotify")
+                val art = obj.optString("art", "")
+                val playing = obj.optBoolean("playing", false)
+                val posMs = obj.optLong("posMs", 0L)
+                val durMs = obj.optLong("durMs", 0L)
+                postFn(Runnable {
+                    currentViewModel.onPlaybackMetadata(title, artist, art, playing, posMs, durMs)
+                })
+            }
+        }
+    }
+
     fun createOAuthWebView(ctx: Context, initialUrl: String? = null): WebView {
         oauthTitle = "Sign in to Spotify"
         oauthProgress = 0
@@ -251,13 +256,20 @@ fun SpotifyWebScreen(
                 javaScriptCanOpenWindowsAutomatically = true
                 setSupportMultipleWindows(true)
                 allowContentAccess = true
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                allowFileAccess = false
+                safeBrowsingEnabled = true
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 cacheMode = WebSettings.LOAD_DEFAULT
-                // Clean Chrome mobile UA (no "; wv" / "Version/4.0") for Google OAuth
-                userAgentString = AdBlockEngine.OAUTH_CLEAN_UA
             }
+            ChromeEnvironment.applyCleanChromeEnvironment(
+                settings = settings,
+                context = ctx,
+                desktopMode = false,
+                customUa = "",
+                isOAuth = true
+            )
 
             val popupInstance = this
             runCatching {
@@ -288,7 +300,6 @@ fun SpotifyWebScreen(
                     isUserGesture: Boolean,
                     resultMsg: Message?
                 ): Boolean {
-                    // Reuse the same overlay WebView for nested OAuth popups
                     val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                     transport.webView = popupInstance
                     resultMsg.sendToTarget()
@@ -384,7 +395,7 @@ fun SpotifyWebScreen(
             wv.evaluateJavascript(js, null)
         } else {
             wv.evaluateJavascript(
-                "window.__blockifyAutoMute = false; window.__blockifyCosmetic = false; window.__blockifyElegantUi = false;",
+                "(function(){var c=document[Symbol.for('__ms_c')];if(!c)return;c.autoMute=false;c.cosmetic=false;c.elegantUi=false;try{if(document.adoptedStyleSheets){document.adoptedStyleSheets=document.adoptedStyleSheets.filter(function(s){return s!==c.cosmeticSheet&&s!==c.themeSheet;});}}catch(e){}c.cosmeticSheet=null;c.themeSheet=null;if(c.fallbackCosmetic&&c.fallbackCosmetic.parentNode)c.fallbackCosmetic.parentNode.removeChild(c.fallbackCosmetic);if(c.fallbackTheme&&c.fallbackTheme.parentNode)c.fallbackTheme.parentNode.removeChild(c.fallbackTheme);c.fallbackCosmetic=null;c.fallbackTheme=null;})();",
                 null
             )
         }
@@ -395,7 +406,9 @@ fun SpotifyWebScreen(
         val wv = controller.webView ?: return@LaunchedEffect
         val url = wv.url ?: return@LaunchedEffect
         val usJs = viewModel.getUserScriptInjectionJs(url)
-        wv.evaluateJavascript(usJs, null)
+        if (usJs.isNotEmpty()) {
+            wv.evaluateJavascript(usJs, null)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -407,7 +420,13 @@ fun SpotifyWebScreen(
             oauthPopupWebView = null
             controller.webView?.apply {
                 stopLoading()
-                removeJavascriptInterface("AndroidBlockify")
+                runCatching {
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                        WebViewCompat.removeWebMessageListener(this, MEDIA_PORT_NAME)
+                    } else {
+                        removeJavascriptInterface(MEDIA_PORT_NAME)
+                    }
+                }
                 destroy()
             }
             controller.webView = null
@@ -420,22 +439,26 @@ fun SpotifyWebScreen(
             .background(palette.bg)
     ) {
         val isLandscape = maxWidth > maxHeight
-        // Auto-switch: vertical/portrait = Mobile mode, horizontal/landscape = Desktop mode
+        // Auto-switch: vertical/portrait = Android 17 Chrome mode, horizontal/landscape = Desktop Chrome mode
         val effectiveDesktopMode = if (uiState.autoOrientationMode) {
             isLandscape
         } else {
             uiState.desktopMode
         }
-        val effectiveUa = if (effectiveDesktopMode) {
-            uiState.customDesktopUa.ifBlank { AdBlockEngine.DESKTOP_CHROME_UA }
-        } else {
-            uiState.customMobileUa.ifBlank { AdBlockEngine.MOBILE_SPOTIFY_UA }
+        val customUa = if (effectiveDesktopMode) uiState.customDesktopUa else uiState.customMobileUa
+        val effectiveUa = remember(effectiveDesktopMode, customUa) {
+            ChromeEnvironment.resolveEffectiveUa(
+                context = context,
+                desktopMode = effectiveDesktopMode,
+                customUa = customUa,
+                isOAuth = false
+            )
         }
 
         var lastAppliedDesktopMode by remember { mutableStateOf<Boolean?>(null) }
         var lastAppliedUa by remember { mutableStateOf<String?>(null) }
 
-        // Apply live User-Agent & viewport changes on rotation, toggle, or custom UA save
+        // Apply live User-Agent, Client Hints & viewport changes on rotation, toggle, or custom UA save
         LaunchedEffect(effectiveDesktopMode, effectiveUa) {
             val wv = controller.webView ?: return@LaunchedEffect
             val prevMode = lastAppliedDesktopMode
@@ -448,7 +471,13 @@ fun SpotifyWebScreen(
             if (prevMode != effectiveDesktopMode || prevUa != effectiveUa) {
                 lastAppliedDesktopMode = effectiveDesktopMode
                 lastAppliedUa = effectiveUa
-                wv.settings.userAgentString = effectiveUa
+                ChromeEnvironment.applyCleanChromeEnvironment(
+                    settings = wv.settings,
+                    context = context,
+                    desktopMode = effectiveDesktopMode,
+                    customUa = customUa,
+                    isOAuth = false
+                )
                 wv.settings.useWideViewPort = effectiveDesktopMode
                 wv.settings.loadWithOverviewMode = effectiveDesktopMode
                 runCatching { CookieManager.getInstance().flush() }
@@ -475,14 +504,25 @@ fun SpotifyWebScreen(
                         javaScriptCanOpenWindowsAutomatically = true
                         setSupportMultipleWindows(true)
                         allowContentAccess = true
-                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        allowFileAccess = false
+                        safeBrowsingEnabled = true
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         useWideViewPort = effectiveDesktopMode
                         loadWithOverviewMode = effectiveDesktopMode
                         builtInZoomControls = false
                         displayZoomControls = false
                         cacheMode = WebSettings.LOAD_DEFAULT
-                        userAgentString = effectiveUa
                     }
+
+                    // Present regular Android 17 / Desktop Chrome identity with real Chromium Client Hints
+                    // and zero X-Requested-With WebView header
+                    ChromeEnvironment.applyCleanChromeEnvironment(
+                        settings = settings,
+                        context = ctx,
+                        desktopMode = effectiveDesktopMode,
+                        customUa = customUa,
+                        isOAuth = false
+                    )
 
                     lastAppliedDesktopMode = effectiveDesktopMode
                     lastAppliedUa = effectiveUa
@@ -495,28 +535,38 @@ fun SpotifyWebScreen(
                         }
                     }
 
-                    addJavascriptInterface(
-                        BlockifyJsBridge(
-                            onAdBreakCallback = { isAdActive, source ->
-                                post {
-                                    currentViewModel.onAdBreakChanged(isAdActive, source)
-                                }
-                            },
-                            onMetadataCallback = { title, artist, artUrl, playing, posMs, durMs ->
-                                post {
-                                    currentViewModel.onPlaybackMetadata(
-                                        title,
-                                        artist,
-                                        artUrl,
-                                        playing,
-                                        posMs,
-                                        durMs
-                                    )
+                    // Origin-restricted WebMessageListener (invisible outside open.spotify.com);
+                    // falls back to neutral @JavascriptInterface only on older WebViews.
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                        runCatching {
+                            WebViewCompat.addWebMessageListener(
+                                webViewInstance,
+                                MEDIA_PORT_NAME,
+                                setOf("https://open.spotify.com")
+                            ) { _, message, _, isMainFrame, _ ->
+                                if (isMainFrame) {
+                                    val data = message.data ?: return@addWebMessageListener
+                                    handlePortJson(data) { r -> post(r) }
                                 }
                             }
-                        ),
-                        "AndroidBlockify"
-                    )
+                        }
+                    } else {
+                        addJavascriptInterface(
+                            MediaPortBridge(
+                                onAdBreakCallback = { isAdActive, source ->
+                                    post { currentViewModel.onAdBreakChanged(isAdActive, source) }
+                                },
+                                onMetadataCallback = { title, artist, artUrl, playing, posMs, durMs ->
+                                    post {
+                                        currentViewModel.onPlaybackMetadata(
+                                            title, artist, artUrl, playing, posMs, durMs
+                                        )
+                                    }
+                                }
+                            ),
+                            MEDIA_PORT_NAME
+                        )
+                    }
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -533,7 +583,6 @@ fun SpotifyWebScreen(
                             isUserGesture: Boolean,
                             resultMsg: Message?
                         ): Boolean {
-                            // Open OAuth popups (e.g. Google Sign-In) inside the app's shared CookieManager jar
                             closeOAuthPopup(reloadUrl = null)
                             val popup = createOAuthWebView(ctx, initialUrl = null)
                             oauthPopupWebView = popup
@@ -549,14 +598,11 @@ fun SpotifyWebScreen(
                             }
                         }
 
+                        // Always grant native Widevine DRM protected-media permission cleanly
                         override fun onPermissionRequest(request: PermissionRequest?) {
                             request ?: return
-                            val allowed = if (widevineConfirmedMissing) {
-                                emptyList()
-                            } else {
-                                request.resources.filter {
-                                    it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
-                                }
+                            val allowed = request.resources.filter {
+                                it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                             }
                             post {
                                 runCatching {
@@ -588,15 +634,18 @@ fun SpotifyWebScreen(
                         ): WebResourceResponse? {
                             val req = request ?: return null
                             if (req.isForMainFrame) return null
-                            // Never intercept CORS preflight (OPTIONS) or DRM license / playback API mutations (POST/PUT/DELETE)
+                            // Never intercept CORS preflight (OPTIONS) or DRM license / playback API mutations
                             val method = req.method?.uppercase() ?: "GET"
                             if (method != "GET" && method != "HEAD") return null
                             val reqUrl = req.url?.toString() ?: return null
-                            val originOrReferer = req.requestHeaders?.get("Origin")
+                            val originHeader = req.requestHeaders?.get("Origin")
+                                ?: req.requestHeaders?.get("origin")
+                            val originOrReferer = originHeader
                                 ?: req.requestHeaders?.get("Referer")
+                                ?: req.requestHeaders?.get("referer")
                             val pageHost = originOrReferer?.let { AdBlockEngine.extractDisplayHost(it) }
                                 ?: currentHostState
-                            return currentViewModel.evaluateRequest(reqUrl, pageHost)
+                            return currentViewModel.evaluateRequest(reqUrl, pageHost, originHeader)
                         }
 
                         override fun shouldOverrideUrlLoading(
@@ -609,7 +658,7 @@ fun SpotifyWebScreen(
                             if (scheme == "spotify" || scheme == "intent" || scheme == "market") {
                                 return true
                             }
-                            // Route Google OAuth into our in-app clean-UA overlay sharing the exact same cookie jar
+                            // Route Google OAuth into our clean-UA overlay sharing the exact same cookie jar
                             if (request.isForMainFrame &&
                                 (host == "accounts.google.com" || host == "accounts.youtube.com")
                             ) {
@@ -622,16 +671,20 @@ fun SpotifyWebScreen(
 
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
-                            if (widevineConfirmedMissing) {
-                                view?.evaluateJavascript(NO_WIDEVINE_GUARD_JS, null)
-                            }
                             if (!url.isNullOrBlank()) {
                                 currentViewModel.onPageStarted(url)
-                                val startJs = currentViewModel.getUserScriptInjectionJs(
-                                    url,
-                                    ScriptRunAt.DOCUMENT_START
-                                )
-                                view?.evaluateJavascript(startJs, null)
+                                if (currentViewModel.uiState.value.userScripts.any {
+                                        it.isEnabled && it.runAt == ScriptRunAt.DOCUMENT_START
+                                    }
+                                ) {
+                                    val startJs = currentViewModel.getUserScriptInjectionJs(
+                                        url,
+                                        ScriptRunAt.DOCUMENT_START
+                                    )
+                                    if (startJs.isNotEmpty()) {
+                                        view?.evaluateJavascript(startJs, null)
+                                    }
+                                }
                             }
                         }
 
@@ -652,8 +705,12 @@ fun SpotifyWebScreen(
                             if (injection != null) {
                                 view?.evaluateJavascript(injection, null)
                             }
-                            val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
-                            view?.evaluateJavascript(usJs, null)
+                            if (currentViewModel.uiState.value.userScripts.any { it.isEnabled }) {
+                                val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
+                                if (usJs.isNotEmpty()) {
+                                    view?.evaluateJavascript(usJs, null)
+                                }
+                            }
                         }
 
                         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -663,8 +720,12 @@ fun SpotifyWebScreen(
                             if (injection != null) {
                                 view?.evaluateJavascript(injection, null)
                             }
-                            val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
-                            view?.evaluateJavascript(usJs, null)
+                            if (currentViewModel.uiState.value.userScripts.any { it.isEnabled }) {
+                                val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
+                                if (usJs.isNotEmpty()) {
+                                    view?.evaluateJavascript(usJs, null)
+                                }
+                            }
                         }
 
                         override fun onReceivedError(
@@ -876,59 +937,6 @@ fun SpotifyWebScreen(
                         modifier = Modifier.testTag("retry_load_button")
                     ) {
                         Text(stringResource(R.string.retry))
-                    }
-                }
-            }
-        }
-
-        if (widevineConfirmedMissing && showDrmNotice && oauthPopupWebView == null && uiState.pageError == null) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-                    .testTag("drm_notice_banner"),
-                shape = RoundedCornerShape(16.dp),
-                color = palette.surfaceElevated.copy(alpha = 0.96f),
-                shadowElevation = 6.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.drm_unavailable_title),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = stringResource(R.string.drm_unavailable_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                    IconButton(
-                        onClick = { showDrmNotice = false },
-                        modifier = Modifier.testTag("drm_notice_dismiss_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cd_dismiss_drm_notice),
-                            tint = palette.textSecondary
-                        )
                     }
                 }
             }

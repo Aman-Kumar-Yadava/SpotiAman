@@ -3,7 +3,7 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keep class com.example.blockify.ui.screens.BlockifyJsBridge { *; }
+-keep class com.example.blockify.ui.screens.MediaPortBridge { *; }
 
 # Keep Android AppWidgets, BroadcastReceivers, Quick Settings Tile, and Media Service
 -keep class com.example.blockify.widgets.** { *; }
