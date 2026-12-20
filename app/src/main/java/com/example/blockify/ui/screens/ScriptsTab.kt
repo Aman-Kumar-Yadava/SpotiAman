@@ -307,21 +307,26 @@ fun ScriptsTabContent(
                     isEditorOpen = true
                 },
                 onShare = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, script.name)
-                        putExtra(Intent.EXTRA_TEXT, script.code)
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, script.name)
+                            putExtra(Intent.EXTRA_TEXT, script.code)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Export ${script.name}"))
+                    } catch (_: Exception) {
+                        // Ignore if no share target available
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, "Export ${script.name}"))
                 },
                 onDelete = { onDeleteScript(script.id) }
             )
         }
     }
 
-    if (isEditorOpen && editingScript != null) {
+    val currentEditing = editingScript
+    if (isEditorOpen && currentEditing != null) {
         UserScriptEditorDialog(
-            initial = editingScript!!,
+            initial = currentEditing,
             onDismiss = {
                 isEditorOpen = false
                 editingScript = null

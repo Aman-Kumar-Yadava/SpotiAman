@@ -39,24 +39,32 @@ class WidgetActionReceiver : BroadcastReceiver() {
 object BlockifyWidgetUpdater {
 
     fun updateAll(context: Context, snapshot: NowPlayingSnapshot = PlaybackBus.snapshot.value) {
-        val manager = AppWidgetManager.getInstance(context)
-        val theme = AppThemeId.fromId(snapshot.themeId)
-        val accent = Color.parseColor(theme.accentHex)
+        try {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val theme = AppThemeId.fromId(snapshot.themeId)
+            val accent = try {
+                Color.parseColor(theme.accentHex)
+            } catch (_: Exception) {
+                0xFFA8F5C8.toInt()
+            }
 
-        updateProvider(context, manager, MiniPlayerWidget::class.java) {
-            buildMiniPlayerViews(context, snapshot, accent)
-        }
-        updateProvider(context, manager, MusicBarWidget::class.java) {
-            buildMusicBarViews(context, snapshot, accent)
-        }
-        updateProvider(context, manager, NowPlayingCardWidget::class.java) {
-            buildNowPlayingViews(context, snapshot, accent)
-        }
-        updateProvider(context, manager, AdShieldStatsWidget::class.java) {
-            buildAdShieldViews(context, snapshot, accent)
-        }
-        updateProvider(context, manager, ControlPillWidget::class.java) {
-            buildControlPillViews(context, snapshot, accent)
+            updateProvider(context, manager, MiniPlayerWidget::class.java) {
+                buildMiniPlayerViews(context, snapshot, accent)
+            }
+            updateProvider(context, manager, MusicBarWidget::class.java) {
+                buildMusicBarViews(context, snapshot, accent)
+            }
+            updateProvider(context, manager, NowPlayingCardWidget::class.java) {
+                buildNowPlayingViews(context, snapshot, accent)
+            }
+            updateProvider(context, manager, AdShieldStatsWidget::class.java) {
+                buildAdShieldViews(context, snapshot, accent)
+            }
+            updateProvider(context, manager, ControlPillWidget::class.java) {
+                buildControlPillViews(context, snapshot, accent)
+            }
+        } catch (_: Exception) {
+            // Safe fallback if launcher widget binder is unavailable
         }
     }
 
@@ -66,10 +74,14 @@ object BlockifyWidgetUpdater {
         cls: Class<out AppWidgetProvider>,
         builder: () -> RemoteViews
     ) {
-        val ids = manager.getAppWidgetIds(ComponentName(context, cls))
-        if (ids.isNotEmpty()) {
-            val views = builder()
-            ids.forEach { manager.updateAppWidget(it, views) }
+        try {
+            val ids = manager.getAppWidgetIds(ComponentName(context, cls))
+            if (ids.isNotEmpty()) {
+                val views = builder()
+                ids.forEach { manager.updateAppWidget(it, views) }
+            }
+        } catch (_: Exception) {
+            // Avoid crashing if a single widget instance fails IPC
         }
     }
 
@@ -103,7 +115,7 @@ object BlockifyWidgetUpdater {
      */
     private fun bindArtwork(views: RemoteViews, snapshot: NowPlayingSnapshot) {
         val bmp = snapshot.artworkBitmap
-        if (bmp != null) {
+        if (bmp != null && !bmp.isRecycled) {
             views.setImageViewBitmap(R.id.widget_art, bmp)
         } else {
             views.setImageViewResource(R.id.widget_art, R.drawable.ic_cover_placeholder)

@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -80,7 +80,11 @@ fun CloakTabContent(
 
     LaunchedEffect(Unit) {
         isLoadingApps = true
-        installedApps = CloakManager.loadInstalledApps(context)
+        installedApps = try {
+            CloakManager.loadInstalledApps(context)
+        } catch (_: Exception) {
+            emptyList()
+        }
         isLoadingApps = false
     }
 
@@ -203,7 +207,7 @@ fun CloakTabContent(
                         ) {
                             Box(contentAlignment = Alignment.TopEnd) {
                                 Image(
-                                    painter = painterResource(alias.iconRes),
+                                    painter = painterResource(alias.previewIconRes),
                                     contentDescription = alias.label,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
@@ -319,13 +323,22 @@ fun CloakTabContent(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        bitmap = app.iconBitmap.asImageBitmap(),
-                        contentDescription = app.label,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                    )
+                    if (!app.iconBitmap.isRecycled) {
+                        Image(
+                            bitmap = app.iconBitmap.asImageBitmap(),
+                            contentDescription = app.label,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.surfaceHigh)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -378,13 +391,15 @@ fun CloakTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Image(
-                        bitmap = target.iconBitmap.asImageBitmap(),
-                        contentDescription = target.label,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                    )
+                    if (!target.iconBitmap.isRecycled) {
+                        Image(
+                            bitmap = target.iconBitmap.asImageBitmap(),
+                            contentDescription = target.label,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                        )
+                    }
                     Text("Pin Cloaked Shortcut", style = MaterialTheme.typography.titleMedium)
                 }
             },
@@ -420,9 +435,10 @@ fun CloakTabContent(
                         val finalLabel = customLabel.trim().ifBlank { target.label }
                         CloakManager.pinCloakedShortcut(
                             context = context,
+                            packageName = target.packageName,
                             shortcutId = target.packageName.replace('.', '_'),
                             label = finalLabel,
-                            iconBitmap = target.iconBitmap
+                            fallbackBitmap = target.iconBitmap
                         ) { _, msg ->
                             onShowMessage(msg)
                         }
@@ -435,7 +451,7 @@ fun CloakTabContent(
                     modifier = Modifier.testTag("cloak_pin_confirm_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AddToHomeScreen,
+                        imageVector = Icons.Filled.PushPin,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )

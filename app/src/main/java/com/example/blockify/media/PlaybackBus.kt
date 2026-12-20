@@ -93,7 +93,8 @@ object PlaybackBus {
 
     suspend fun loadArtworkIfNeeded(artworkUrl: String): Bitmap? = withContext(Dispatchers.IO) {
         if (artworkUrl.isBlank() || !artworkUrl.startsWith("http")) return@withContext null
-        if (artworkUrl == lastArtUrl && cachedBitmap != null) return@withContext cachedBitmap
+        val existing = cachedBitmap
+        if (artworkUrl == lastArtUrl && existing != null && !existing.isRecycled) return@withContext existing
         return@withContext try {
             val conn = (URL(artworkUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
@@ -101,15 +102,31 @@ object PlaybackBus {
                 doInput = true
                 connect()
             }
-            val bitmap = conn.inputStream.use { BitmapFactory.decodeStream(it) }
-            conn.disconnect()
-            if (bitmap != null) {
-                lastArtUrl = artworkUrl
-                cachedBitmap = bitmap
-                _snapshot.value = _snapshot.value.copy(artworkBitmap = bitmap)
+            val rawBitmap = try {
+                conn.inputStream.use { BitmapFactory.decodeStream(it) }
+            } finally {
+                conn.disconnect()
             }
-            bitmap
-        } catch (_: Exception) {
+            if (rawBitmap != null) {
+                val maxDim = 384
+                val finalBitmap = if (rawBitmap.width > maxDim || rawBitmap.height > maxDim) {
+                    val ratio = minOf(maxDim.toFloat() / rawBitmap.width, maxDim.toFloat() / rawBitmap.height)
+                    val targetW = (rawBitmap.width * ratio).toInt().coerceAtLeast(1)
+                    val targetH = (rawBitmap.height * ratio).toInt().coerceAtLeast(1)
+                    Bitmap.createScaledBitmap(rawBitmap, targetW, targetH, true).also {
+                        if (it !== rawBitmap) rawBitmap.recycle()
+                    }
+                } else {
+                    rawBitmap
+                }
+                lastArtUrl = artworkUrl
+                cachedBitmap = finalBitmap
+                _snapshot.value = _snapshot.value.copy(artworkBitmap = finalBitmap)
+                finalBitmap
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
             null
         }
     }

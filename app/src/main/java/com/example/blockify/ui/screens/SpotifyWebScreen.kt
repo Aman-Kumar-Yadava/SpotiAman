@@ -174,12 +174,18 @@ fun SpotifyWebScreen(
     var oauthTitle by remember { mutableStateOf("Sign in to Spotify") }
     var oauthProgress by remember { mutableIntStateOf(0) }
 
+    fun safeBgColor(): Int = try {
+        android.graphics.Color.parseColor(uiState.selectedTheme.bgHex)
+    } catch (_: Exception) {
+        0xFF0B0E11.toInt()
+    }
+
     fun closeOAuthPopup(reloadUrl: String? = null) {
         val popup = oauthPopupWebView
         oauthPopupWebView = null
         oauthProgress = 0
         if (popup != null) {
-            CookieManager.getInstance().flush()
+            runCatching { CookieManager.getInstance().flush() }
             popup.stopLoading()
             (popup.parent as? ViewGroup)?.removeView(popup)
             popup.destroy()
@@ -205,7 +211,7 @@ fun SpotifyWebScreen(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(android.graphics.Color.parseColor(uiState.selectedTheme.bgHex))
+            setBackgroundColor(safeBgColor())
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -222,9 +228,11 @@ fun SpotifyWebScreen(
             }
 
             val popupInstance = this
-            CookieManager.getInstance().apply {
-                setAcceptCookie(true)
-                setAcceptThirdPartyCookies(popupInstance, true)
+            runCatching {
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(popupInstance, true)
+                }
             }
 
             webChromeClient = object : WebChromeClient() {
@@ -286,7 +294,7 @@ fun SpotifyWebScreen(
                     super.onPageFinished(view, url)
                     val host = url?.let { AdBlockEngine.extractDisplayHost(it) } ?: ""
                     if (host.contains("spotify.com") || host.contains("google.com")) {
-                        CookieManager.getInstance().flush()
+                        runCatching { CookieManager.getInstance().flush() }
                     }
                     if (isSpotifyPlayerLanding(url)) {
                         closeOAuthPopup(reloadUrl = url)
@@ -337,7 +345,7 @@ fun SpotifyWebScreen(
         uiState.spotifyEnabled
     ) {
         val wv = controller.webView ?: return@LaunchedEffect
-        wv.setBackgroundColor(android.graphics.Color.parseColor(uiState.selectedTheme.bgHex))
+        wv.setBackgroundColor(safeBgColor())
         val url = wv.url ?: return@LaunchedEffect
         val js = viewModel.getInjectionScriptForUrl(url)
         if (js != null) {
@@ -411,7 +419,7 @@ fun SpotifyWebScreen(
                 wv.settings.userAgentString = effectiveUa
                 wv.settings.useWideViewPort = effectiveDesktopMode
                 wv.settings.loadWithOverviewMode = effectiveDesktopMode
-                CookieManager.getInstance().flush()
+                runCatching { CookieManager.getInstance().flush() }
                 wv.reload()
             }
         }
@@ -426,7 +434,7 @@ fun SpotifyWebScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    setBackgroundColor(android.graphics.Color.parseColor(uiState.selectedTheme.bgHex))
+                    setBackgroundColor(safeBgColor())
 
                     settings.apply {
                         javaScriptEnabled = true
@@ -449,9 +457,11 @@ fun SpotifyWebScreen(
                     lastAppliedUa = effectiveUa
 
                     val webViewInstance = this
-                    CookieManager.getInstance().apply {
-                        setAcceptCookie(true)
-                        setAcceptThirdPartyCookies(webViewInstance, true)
+                    runCatching {
+                        CookieManager.getInstance().apply {
+                            setAcceptCookie(true)
+                            setAcceptThirdPartyCookies(webViewInstance, true)
+                        }
                     }
 
                     addJavascriptInterface(
@@ -581,7 +591,7 @@ fun SpotifyWebScreen(
                             val targetUrl = url ?: return
                             val host = AdBlockEngine.extractDisplayHost(targetUrl)
                             if (host.contains("spotify.com") || host.contains("google.com")) {
-                                CookieManager.getInstance().flush()
+                                runCatching { CookieManager.getInstance().flush() }
                             }
                             currentViewModel.onPageFinished(
                                 url = targetUrl,

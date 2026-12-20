@@ -98,34 +98,42 @@ object ChromeLoginHelper {
             return false to "Could not find any valid cookies to import"
         }
 
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.setAcceptCookie(true)
+        return try {
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.setAcceptCookie(true)
 
-        val targets = listOf(
-            "https://open.spotify.com",
-            "https://accounts.spotify.com",
-            "https://spotify.com"
-        )
-        pairs.forEach { (name, value) ->
-            val httpOnly = if (name == "sp_dc" || name == "sp_key") "; HttpOnly" else ""
-            val header = "$name=$value; Domain=.spotify.com; Path=/; Secure$httpOnly; SameSite=Lax"
-            targets.forEach { target ->
-                cookieManager.setCookie(target, header)
+            val targets = listOf(
+                "https://open.spotify.com",
+                "https://accounts.spotify.com",
+                "https://spotify.com"
+            )
+            pairs.forEach { (name, value) ->
+                val httpOnly = if (name == "sp_dc" || name == "sp_key") "; HttpOnly" else ""
+                val header = "$name=$value; Domain=.spotify.com; Path=/; Secure$httpOnly; SameSite=Lax"
+                targets.forEach { target ->
+                    cookieManager.setCookie(target, header)
+                }
             }
-        }
-        cookieManager.flush()
+            cookieManager.flush()
 
-        return if (pairs.containsKey("sp_dc")) {
-            true to "Spotify session imported (${pairs.size} cookie${if (pairs.size == 1) "" else "s"}) — reloading"
-        } else {
-            true to "Imported ${pairs.size} cookie(s), note: sp_dc was not found"
+            if (pairs.containsKey("sp_dc")) {
+                true to "Spotify session imported (${pairs.size} cookie${if (pairs.size == 1) "" else "s"}) — reloading"
+            } else {
+                true to "Imported ${pairs.size} cookie(s), note: sp_dc was not found"
+            }
+        } catch (_: Exception) {
+            false to "WebView cookie storage is unavailable on this device"
         }
     }
 
     fun requestPinWidget(context: Context, providerClass: Class<*>): Boolean {
-        val manager = AppWidgetManager.getInstance(context)
-        if (!manager.isRequestPinAppWidgetSupported) return false
-        val provider = ComponentName(context, providerClass)
-        return manager.requestPinAppWidget(provider, null, null)
+        return try {
+            val manager = AppWidgetManager.getInstance(context) ?: return false
+            if (!manager.isRequestPinAppWidgetSupported) return false
+            val provider = ComponentName(context, providerClass)
+            manager.requestPinAppWidget(provider, null, null)
+        } catch (_: Exception) {
+            false
+        }
     }
 }

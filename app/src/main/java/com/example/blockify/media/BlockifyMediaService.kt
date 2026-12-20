@@ -69,7 +69,11 @@ class BlockifyMediaService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
         } catch (_: Exception) {
-            notificationManager.notify(NOTIFICATION_ID, notification)
+            try {
+                notificationManager.notify(NOTIFICATION_ID, notification)
+            } catch (_: Exception) {
+                // Gracefully skip if notification permission is denied or restricted
+            }
         }
 
         BlockifyWidgetUpdater.updateAll(this, snapshot)
@@ -98,7 +102,7 @@ class BlockifyMediaService : Service() {
             .putLong(MediaMetadata.METADATA_KEY_DURATION, snapshot.durationMs)
 
         // Only supply the real song cover bitmap — never fall back to the app icon!
-        snapshot.artworkBitmap?.let { art ->
+        snapshot.artworkBitmap?.takeIf { !it.isRecycled }?.let { art ->
             metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
             metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art)
         }
@@ -160,7 +164,7 @@ class BlockifyMediaService : Service() {
             )
 
         // Only display song cover image, never the app icon
-        snapshot.artworkBitmap?.let { art ->
+        snapshot.artworkBitmap?.takeIf { !it.isRecycled }?.let { art ->
             builder.setLargeIcon(art)
         }
         return builder.build()

@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Button
@@ -328,7 +328,7 @@ private fun WidgetPreviewWrapper(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag(testTag)
                 ) {
-                    Icon(Icons.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Pin", style = MaterialTheme.typography.labelLarge)
                 }
@@ -342,7 +342,7 @@ private fun WidgetPreviewWrapper(
 private fun WidgetArtThumb(coverBitmap: Bitmap?, sizeDp: Dp) {
     val palette = LocalBlockifyPalette.current
     val clipShape = RoundedCornerShape((sizeDp * 0.28f).coerceAtLeast(6.dp))
-    if (coverBitmap != null) {
+    if (coverBitmap != null && !coverBitmap.isRecycled) {
         Image(
             bitmap = coverBitmap.asImageBitmap(),
             contentDescription = "Song cover art",

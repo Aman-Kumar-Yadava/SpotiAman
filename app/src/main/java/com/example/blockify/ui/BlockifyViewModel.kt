@@ -453,13 +453,13 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun applyCloakAlias(alias: CloakAlias) {
-        _uiState.update { it.copy(activeCloakId = alias.id) }
         viewModelScope.launch {
-            try {
-                CloakManager.applyLauncherCloak(getApplication(), alias)
+            val applied = CloakManager.applyLauncherCloak(getApplication(), alias)
+            if (applied) {
+                _uiState.update { it.copy(activeCloakId = alias.id) }
                 preferences.setActiveCloakId(alias.id)
                 showToast("Launcher icon changed to ${alias.label}")
-            } catch (_: Exception) {
+            } else {
                 showToast("Could not switch launcher icon on this device")
             }
         }

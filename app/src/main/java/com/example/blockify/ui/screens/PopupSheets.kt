@@ -1003,7 +1003,12 @@ private fun CookieImportDialog(
                 OutlinedButton(
                     onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                        val primaryClip = cm?.primaryClip
+                        val clip = if (primaryClip != null && primaryClip.itemCount > 0) {
+                            primaryClip.getItemAt(0)?.coerceToText(context)?.toString()
+                        } else {
+                            null
+                        }
                         if (!clip.isNullOrBlank()) {
                             cookieText = clip
                         }
