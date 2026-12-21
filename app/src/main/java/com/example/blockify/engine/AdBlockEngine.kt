@@ -723,21 +723,45 @@ class AdBlockEngine(private val context: Context) {
 
         val UA_PRESETS = listOf(
             UaPreset("Android Chrome 159 (Default)", DESKTOP_CHROME_UA, false),
-            UaPreset("Android Chrome 159 (Desktop)", DESKTOP_CHROME_UA, true),
             UaPreset(
-                "Chrome Windows (Desktop)",
+                "Android Tablet Chrome 159",
+                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                true
+            ),
+            UaPreset(
+                "Windows 11 Chrome 159",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
                 true
             ),
             UaPreset(
-                "Chrome Linux (Portrait)",
+                "Windows 11 Edge 159",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.4402.55",
+                true
+            ),
+            UaPreset(
+                "macOS Chrome 159",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                true
+            ),
+            UaPreset(
+                "macOS Safari 26",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                true
+            ),
+            UaPreset(
+                "Linux Chrome 159",
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                true
+            ),
+            UaPreset(
+                "iPhone iOS 26 Safari",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
                 false
             ),
             UaPreset(
-                "Chrome macOS (Desktop)",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-                true
+                "iPhone iOS 26 Chrome 159",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0.7900.0 Mobile/15E148 Safari/604.1",
+                false
             )
         )
 

@@ -1,6 +1,8 @@
 package com.example.blockify.ui
 
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,11 +11,57 @@ import android.webkit.CookieManager
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import org.json.JSONArray
+import org.json.JSONObject
 
 object ChromeLoginHelper {
 
     const val SPOTIFY_LOGIN_URL =
         "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
+
+    const val GITHUB_REPO_URL = "https://github.com/Aman-Kumar-Yadava/SpotiAman"
+    const val GITHUB_ISSUES_URL = "https://github.com/Aman-Kumar-Yadava/SpotiAman/issues"
+    const val GITHUB_RELEASES_URL = "https://github.com/Aman-Kumar-Yadava/SpotiAman/releases"
+
+    private val SPOTIFY_COOKIE_URLS = listOf(
+        "https://open.spotify.com",
+        "https://accounts.spotify.com",
+        "https://spotify.com"
+    )
+
+    fun openExternalUrl(context: Context, url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            // No browser available
+        }
+    }
+
+    fun copyToClipboard(context: Context, label: String, text: String): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun shareText(context: Context, subject: String, text: String): Boolean {
+        return try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(send, subject))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun openChromeLogin(context: Context, url: String = SPOTIFY_LOGIN_URL) {
         val colorParams = CustomTabColorSchemeParams.Builder()
@@ -29,12 +77,62 @@ object ChromeLoginHelper {
         try {
             customTabsIntent.launchUrl(context, Uri.parse(url))
         } catch (_: Exception) {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (_: Exception) {
-                // No browser installed
-            }
+            openExternalUrl(context, url)
         }
+    }
+
+    /**
+     * Reads all live Spotify cookies currently stored in WebView's CookieManager.
+     */
+    fun getSpotifyCookieMap(): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        try {
+            val cm = CookieManager.getInstance()
+            SPOTIFY_COOKIE_URLS.forEach { target ->
+                val raw = cm.getCookie(target) ?: return@forEach
+                raw.split(';').forEach { segment ->
+                    val idx = segment.indexOf('=')
+                    if (idx > 0) {
+                        val name = segment.substring(0, idx).trim()
+                        val value = segment.substring(idx + 1).trim()
+                        if (name.isNotEmpty()) {
+                            result[name] = value
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // WebView cookie storage unavailable
+        }
+        return result
+    }
+
+    /**
+     * Exports live Spotify cookies as a Cookie-Editor compatible JSON array string.
+     */
+    fun exportSpotifyCookiesJson(cookies: Map<String, String> = getSpotifyCookieMap()): String {
+        val arr = JSONArray()
+        cookies.forEach { (name, value) ->
+            arr.put(
+                JSONObject().apply {
+                    put("name", name)
+                    put("value", value)
+                    put("domain", ".spotify.com")
+                    put("path", "/")
+                    put("secure", true)
+                    put("httpOnly", name == "sp_dc" || name == "sp_key")
+                    put("sameSite", "lax")
+                }
+            )
+        }
+        return arr.toString(2)
+    }
+
+    /**
+     * Exports live Spotify cookies as a semicolon-separated Cookie header string.
+     */
+    fun exportSpotifyCookiesHeader(cookies: Map<String, String> = getSpotifyCookieMap()): String {
+        return cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
     }
 
     /**
@@ -47,7 +145,7 @@ object ChromeLoginHelper {
     fun injectSpotifyCookies(rawInput: String): Pair<Boolean, String> {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) {
-            return false to "Paste your sp_dc token or Cookie header first"
+            return false to "Paste your sp_dc token, Cookie header, or JSON first"
         }
 
         val pairs = linkedMapOf<String, String>()
@@ -102,15 +200,10 @@ object ChromeLoginHelper {
             val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
 
-            val targets = listOf(
-                "https://open.spotify.com",
-                "https://accounts.spotify.com",
-                "https://spotify.com"
-            )
             pairs.forEach { (name, value) ->
                 val httpOnly = if (name == "sp_dc" || name == "sp_key") "; HttpOnly" else ""
                 val header = "$name=$value; Domain=.spotify.com; Path=/; Secure$httpOnly; SameSite=Lax"
-                targets.forEach { target ->
+                SPOTIFY_COOKIE_URLS.forEach { target ->
                     cookieManager.setCookie(target, header)
                 }
             }

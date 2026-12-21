@@ -73,9 +73,9 @@
             android:name=".SpotifyAlias"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_cloak_spotify"
+            android:icon="@mipmap/ic_cloak_spotify"
             android:label="@string/cloak_spotify"
-            android:roundIcon="@drawable/ic_cloak_spotify"
+            android:roundIcon="@mipmap/ic_cloak_spotify_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

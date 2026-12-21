@@ -78,6 +78,8 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                         autoOrientationMode = stored.autoOrientationMode,
                         customDesktopUa = stored.customDesktopUa,
                         customMobileUa = stored.customMobileUa,
+                        customUaHistory = stored.customUaHistory,
+                        lastVisitedUrl = stored.lastVisitedUrl,
                         autoMuteAds = stored.autoMuteAds,
                         cosmeticBlocking = stored.cosmeticBlocking,
                         elegantUi = stored.elegantUi,
@@ -387,6 +389,11 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                 pageProgress = 100
             )
         }
+        if (url.startsWith("https://open.spotify.com") && !url.contains("/login") && !url.contains("oauth")) {
+            viewModelScope.launch {
+                preferences.setLastVisitedUrl(url)
+            }
+        }
     }
 
     fun onProgressChanged(progress: Int, canGoBack: Boolean, canGoForward: Boolean) {
@@ -649,7 +656,21 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             preferences.setCustomUserAgents(desktopUa, mobileUa)
-            showToast("User-Agents saved — reloading player")
+            showToast("User-Agents saved & added to history")
+        }
+    }
+
+    fun deleteUaHistoryItem(item: com.example.blockify.data.CustomUaHistoryItem) {
+        viewModelScope.launch {
+            preferences.removeUaHistoryItem(item.userAgent, item.isDesktop)
+            showToast("Removed from history")
+        }
+    }
+
+    fun clearUaHistory() {
+        viewModelScope.launch {
+            preferences.clearUaHistory()
+            showToast("User-Agent history cleared")
         }
     }
 
@@ -690,7 +711,7 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferences.setUserRating(stars)
             _uiState.update { it.copy(showRateDialog = false) }
-            showToast("Thanks for rating Blockify $stars/5!")
+            showToast("Thanks for rating SpotiAman $stars/5!")
         }
     }
 

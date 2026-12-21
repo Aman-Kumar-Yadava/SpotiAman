@@ -23,6 +23,8 @@ data class StoredSettings(
     val autoOrientationMode: Boolean = true,
     val customDesktopUa: String = "",
     val customMobileUa: String = "",
+    val customUaHistory: List<CustomUaHistoryItem> = emptyList(),
+    val lastVisitedUrl: String = BlockifyUiState.DEFAULT_SPOTIFY_URL,
     val autoMuteAds: Boolean = true,
     val cosmeticBlocking: Boolean = true,
     val elegantUi: Boolean = true,
@@ -53,6 +55,8 @@ class BlockifyPreferences(private val context: Context) {
         val AUTO_ORIENTATION_MODE = booleanPreferencesKey("auto_orientation_mode")
         val CUSTOM_DESKTOP_UA = stringPreferencesKey("custom_desktop_ua")
         val CUSTOM_MOBILE_UA = stringPreferencesKey("custom_mobile_ua")
+        val CUSTOM_UA_HISTORY_JSON = stringPreferencesKey("custom_ua_history_json")
+        val LAST_VISITED_URL = stringPreferencesKey("last_visited_url")
         val AUTO_MUTE_ADS = booleanPreferencesKey("auto_mute_ads")
         val COSMETIC_BLOCKING = booleanPreferencesKey("cosmetic_blocking")
         val ELEGANT_UI = booleanPreferencesKey("elegant_ui")
@@ -82,6 +86,9 @@ class BlockifyPreferences(private val context: Context) {
             autoOrientationMode = prefs[Keys.AUTO_ORIENTATION_MODE] ?: true,
             customDesktopUa = prefs[Keys.CUSTOM_DESKTOP_UA] ?: "",
             customMobileUa = prefs[Keys.CUSTOM_MOBILE_UA] ?: "",
+            customUaHistory = decodeUaHistory(prefs[Keys.CUSTOM_UA_HISTORY_JSON]),
+            lastVisitedUrl = prefs[Keys.LAST_VISITED_URL]?.takeIf { it.startsWith("https://") }
+                ?: BlockifyUiState.DEFAULT_SPOTIFY_URL,
             autoMuteAds = prefs[Keys.AUTO_MUTE_ADS] ?: true,
             cosmeticBlocking = prefs[Keys.COSMETIC_BLOCKING] ?: true,
             elegantUi = prefs[Keys.ELEGANT_UI] ?: true,
@@ -130,10 +137,41 @@ class BlockifyPreferences(private val context: Context) {
     }
 
     suspend fun setCustomUserAgents(desktopUa: String, mobileUa: String) {
+        val cleanDesktop = desktopUa.trim()
+        val cleanMobile = mobileUa.trim()
+        val now = System.currentTimeMillis()
         context.blockifyDataStore.edit { prefs ->
-            prefs[Keys.CUSTOM_DESKTOP_UA] = desktopUa.trim()
-            prefs[Keys.CUSTOM_MOBILE_UA] = mobileUa.trim()
+            prefs[Keys.CUSTOM_DESKTOP_UA] = cleanDesktop
+            prefs[Keys.CUSTOM_MOBILE_UA] = cleanMobile
+
+            val history = decodeUaHistory(prefs[Keys.CUSTOM_UA_HISTORY_JSON]).toMutableList()
+            if (cleanDesktop.isNotEmpty()) {
+                history.removeAll { it.userAgent == cleanDesktop && it.isDesktop }
+                history.add(0, CustomUaHistoryItem(cleanDesktop, isDesktop = true, savedAtMs = now))
+            }
+            if (cleanMobile.isNotEmpty()) {
+                history.removeAll { it.userAgent == cleanMobile && !it.isDesktop }
+                history.add(0, CustomUaHistoryItem(cleanMobile, isDesktop = false, savedAtMs = now))
+            }
+            prefs[Keys.CUSTOM_UA_HISTORY_JSON] = encodeUaHistory(history.take(15))
         }
+    }
+
+    suspend fun removeUaHistoryItem(userAgent: String, isDesktop: Boolean) {
+        context.blockifyDataStore.edit { prefs ->
+            val updated = decodeUaHistory(prefs[Keys.CUSTOM_UA_HISTORY_JSON])
+                .filterNot { it.userAgent == userAgent && it.isDesktop == isDesktop }
+            prefs[Keys.CUSTOM_UA_HISTORY_JSON] = encodeUaHistory(updated)
+        }
+    }
+
+    suspend fun clearUaHistory() {
+        context.blockifyDataStore.edit { it.remove(Keys.CUSTOM_UA_HISTORY_JSON) }
+    }
+
+    suspend fun setLastVisitedUrl(url: String) {
+        if (!url.startsWith("https://open.spotify.com")) return
+        context.blockifyDataStore.edit { it[Keys.LAST_VISITED_URL] = url }
     }
 
     suspend fun setAutoMuteAds(enabled: Boolean) {
@@ -343,5 +381,40 @@ class BlockifyPreferences(private val context: Context) {
         val json = JSONObject()
         map.entries.take(100).forEach { (k, v) -> json.put(k, v) }
         return json.toString()
+    }
+
+    private fun decodeUaHistory(raw: String?): List<CustomUaHistoryItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val ua = obj.optString("ua").trim().ifBlank { continue }
+                    add(
+                        CustomUaHistoryItem(
+                            userAgent = ua,
+                            isDesktop = obj.optBoolean("isDesktop", false),
+                            savedAtMs = obj.optLong("savedAtMs", 0L)
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeUaHistory(items: List<CustomUaHistoryItem>): String {
+        val arr = JSONArray()
+        items.take(15).forEach { item ->
+            arr.put(
+                JSONObject()
+                    .put("ua", item.userAgent)
+                    .put("isDesktop", item.isDesktop)
+                    .put("savedAtMs", item.savedAtMs)
+            )
+        }
+        return arr.toString()
     }
 }

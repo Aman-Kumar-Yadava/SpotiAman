@@ -67,6 +67,14 @@ import com.example.blockify.media.PlaybackBus
 import com.example.blockify.ui.BlockifyViewModel
 import com.example.blockify.ui.ChromeLoginHelper
 import com.example.blockify.ui.theme.LocalBlockifyPalette
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.example.blockify.util.WebViewSessionStore
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private const val MEDIA_PORT_NAME = "_appMediaPort"
@@ -206,6 +214,22 @@ fun SpotifyWebScreen(
 
     var customFullscreenView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    var resumeSnapshot by remember { mutableStateOf(WebViewSessionStore.loadLastFrame(context)) }
+    var showResumeOverlay by remember { mutableStateOf(resumeSnapshot != null) }
+
+    LaunchedEffect(uiState.pageProgress, uiState.pageError) {
+        if ((uiState.pageProgress >= 85 || uiState.pageError != null) && showResumeOverlay) {
+            showResumeOverlay = false
+        }
+    }
+
+    // Safety net so the cached snapshot never lingers if WebView restores without emitting progress
+    LaunchedEffect(showResumeOverlay) {
+        if (showResumeOverlay) {
+            delay(1800L)
+            showResumeOverlay = false
+        }
+    }
 
     fun safeBgColor(): Int = try {
         android.graphics.Color.parseColor(uiState.selectedTheme.bgHex)
@@ -215,6 +239,14 @@ fun SpotifyWebScreen(
 
     fun flushCookies() {
         runCatching { CookieManager.getInstance().flush() }
+    }
+
+    fun persistSession() {
+        flushCookies()
+        controller.webView?.let { wv ->
+            WebViewSessionStore.saveState(context, wv)
+            WebViewSessionStore.captureLastFrame(context, wv)
+        }
     }
 
     fun handlePortJson(raw: String, postFn: (Runnable) -> Unit) {
@@ -239,11 +271,17 @@ fun SpotifyWebScreen(
         }
     }
 
-    // Flush cookies to disk whenever the app moves to background so sessions persist across restarts
+    // Flush cookies, WebView history state, and instant resume frame whenever app goes to background
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                flushCookies()
+                persistSession()
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                controller.webView?.settings?.cacheMode = if (WebViewSessionStore.isNetworkAvailable(context)) {
+                    WebSettings.LOAD_DEFAULT
+                } else {
+                    WebSettings.LOAD_CACHE_ELSE_NETWORK
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -296,7 +334,7 @@ fun SpotifyWebScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            flushCookies()
+            persistSession()
             controller.webView?.apply {
                 stopLoading()
                 runCatching {
@@ -393,7 +431,11 @@ fun SpotifyWebScreen(
                         loadWithOverviewMode = effectiveDesktopMode
                         builtInZoomControls = false
                         displayZoomControls = false
-                        cacheMode = WebSettings.LOAD_DEFAULT
+                        cacheMode = if (WebViewSessionStore.isNetworkAvailable(ctx)) {
+                            WebSettings.LOAD_DEFAULT
+                        } else {
+                            WebSettings.LOAD_CACHE_ELSE_NETWORK
+                        }
                     }
 
                     // Single consistent Chrome identity for Spotify Web AND Google Sign-In in this same tab
@@ -549,6 +591,7 @@ fun SpotifyWebScreen(
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             flushCookies()
+                            showResumeOverlay = false
                             val targetUrl = url ?: return
                             currentViewModel.onPageFinished(
                                 url = targetUrl,
@@ -608,11 +651,37 @@ fun SpotifyWebScreen(
                     }
 
                     controller.webView = this
-                    val initialUrl = currentViewModel.consumeDeepLinkUrl() ?: BlockifyUiState.DEFAULT_SPOTIFY_URL
-                    loadUrl(initialUrl)
+                    val deepLink = currentViewModel.consumeDeepLinkUrl()
+                    if (deepLink != null) {
+                        showResumeOverlay = false
+                        loadUrl(deepLink)
+                    } else if (WebViewSessionStore.restoreState(ctx, this)) {
+                        postDelayed({ showResumeOverlay = false }, 280L)
+                    } else {
+                        val resumeUrl = currentViewModel.uiState.value.lastVisitedUrl
+                            .takeIf { it.startsWith("https://open.spotify.com") }
+                            ?: BlockifyUiState.DEFAULT_SPOTIFY_URL
+                        loadUrl(resumeUrl)
+                    }
                 }
             }
         )
+
+        // Seamless instant-resume cached frame overlay (fades out once live WebView is ready)
+        AnimatedVisibility(
+            visible = showResumeOverlay && resumeSnapshot != null && resumeSnapshot?.isRecycled == false,
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            resumeSnapshot?.takeIf { !it.isRecycled }?.let { snap ->
+                Image(
+                    bitmap = snap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
 
         // Subtle loading indicator at very top
         if (uiState.pageProgress in 1..99) {

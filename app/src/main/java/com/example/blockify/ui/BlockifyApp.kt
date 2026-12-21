@@ -160,14 +160,23 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                     .clickable { viewModel.setPopupOpen(true, PopupTab.SHIELD) }
                     .testTag("blockify_shield_button"),
                 shape = RoundedCornerShape(50.dp),
-                color = palette.bg.copy(alpha = 0.9f),
+                color = androidx.compose.ui.graphics.Color.Transparent,
                 border = BorderStroke(
                     width = 1.25.dp,
                     color = if (uiState.isCurrentSiteProtected) palette.primary.copy(alpha = 0.72f) else palette.border
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(
+                                    if (uiState.isCurrentSiteProtected) palette.primary.copy(alpha = 0.2f) else palette.surfaceHigh.copy(alpha = 0.92f),
+                                    palette.bg.copy(alpha = 0.92f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -282,6 +291,8 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 onToggleDesktopMode = viewModel::toggleDesktopMode,
                 onToggleAutoOrientation = viewModel::toggleAutoOrientationMode,
                 onSaveCustomUserAgents = viewModel::saveCustomUserAgents,
+                onDeleteUaHistory = viewModel::deleteUaHistoryItem,
+                onClearUaHistory = viewModel::clearUaHistory,
                 onOpenInAppLogin = {
                     viewModel.setPopupOpen(false)
                     controller.openInAppLogin(ChromeLoginHelper.SPOTIFY_LOGIN_URL)

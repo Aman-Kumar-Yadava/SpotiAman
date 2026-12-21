@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.aistudio.blockify.mzxqkp"
+        applicationId = "aman.spotify.noads"
         minSdk = 26
         targetSdk = 36
         versionCode = 1992

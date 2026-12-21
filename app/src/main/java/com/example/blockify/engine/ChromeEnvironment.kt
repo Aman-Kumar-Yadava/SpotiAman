@@ -41,34 +41,106 @@ object ChromeEnvironment {
 
     fun buildOAuthChromeUa(@Suppress("UNUSED_PARAMETER") context: Context): String = DEFAULT_CHROME_UA
 
-    fun buildSupportedPresets(context: Context): List<AdBlockEngine.UaPreset> {
-        val major = extractMajorVersion(extractChromiumVersion(context))
+    enum class UaCategory(val label: String) {
+        ALL("All"),
+        DESKTOP("Desktop"),
+        ANDROID("Android"),
+        IOS("iOS")
+    }
+
+    data class RichUaPreset(
+        val label: String,
+        val badge: String,
+        val userAgent: String,
+        val isDesktop: Boolean,
+        val category: UaCategory
+    )
+
+    fun buildRichPresets(): List<RichUaPreset> {
         return listOf(
-            AdBlockEngine.UaPreset("Android Chrome 159 (Default)", DEFAULT_CHROME_UA, false),
-            AdBlockEngine.UaPreset("Android Chrome 159 (Desktop)", DEFAULT_CHROME_UA, true),
-            AdBlockEngine.UaPreset(
-                "Chrome Windows (Desktop)",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36",
-                true
+            RichUaPreset(
+                label = "Android Chrome 159 (Default)",
+                badge = "Widevine DRM",
+                userAgent = DEFAULT_CHROME_UA,
+                isDesktop = false,
+                category = UaCategory.ANDROID
             ),
-            AdBlockEngine.UaPreset(
-                "Chrome Linux (Portrait)",
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36",
-                false
+            RichUaPreset(
+                label = "Android Tablet Chrome 159",
+                badge = "Widevine • Desktop Site",
+                userAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                isDesktop = true,
+                category = UaCategory.ANDROID
             ),
-            AdBlockEngine.UaPreset(
-                "Chrome macOS (Desktop)",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36",
-                true
+            RichUaPreset(
+                label = "Windows 11 Chrome 159",
+                badge = "Widevine DRM • Desktop",
+                userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                isDesktop = true,
+                category = UaCategory.DESKTOP
+            ),
+            RichUaPreset(
+                label = "Windows 11 Edge 159",
+                badge = "PlayReady & Widevine",
+                userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.4402.55",
+                isDesktop = true,
+                category = UaCategory.DESKTOP
+            ),
+            RichUaPreset(
+                label = "macOS Chrome 159",
+                badge = "Widevine DRM • Desktop",
+                userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                isDesktop = true,
+                category = UaCategory.DESKTOP
+            ),
+            RichUaPreset(
+                label = "macOS Safari 26",
+                badge = "FairPlay DRM • Desktop",
+                userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                isDesktop = true,
+                category = UaCategory.DESKTOP
+            ),
+            RichUaPreset(
+                label = "Linux Chrome 159",
+                badge = "Widevine DRM • Desktop",
+                userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                isDesktop = true,
+                category = UaCategory.DESKTOP
+            ),
+            RichUaPreset(
+                label = "iPhone iOS 26 Safari",
+                badge = "FairPlay DRM • Mobile",
+                userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+                isDesktop = false,
+                category = UaCategory.IOS
+            ),
+            RichUaPreset(
+                label = "iPhone iOS 26 Chrome 159",
+                badge = "iOS CriOS • Mobile",
+                userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0.7900.0 Mobile/15E148 Safari/604.1",
+                isDesktop = false,
+                category = UaCategory.IOS
+            ),
+            RichUaPreset(
+                label = "iPadOS 26 Safari",
+                badge = "FairPlay DRM • Tablet",
+                userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                isDesktop = true,
+                category = UaCategory.IOS
             )
         )
+    }
+
+    fun buildSupportedPresets(@Suppress("UNUSED_PARAMETER") context: Context): List<AdBlockEngine.UaPreset> {
+        return buildRichPresets().map {
+            AdBlockEngine.UaPreset(it.label, it.userAgent, it.isDesktop)
+        }
     }
 
     fun isUnsupportedSpotifyUa(ua: String): Boolean {
         val clean = ua.trim()
         if (clean.isEmpty() || clean == DEFAULT_CHROME_UA) return false
-        return clean.contains("; wv", ignoreCase = true) ||
-            clean.contains("Version/", ignoreCase = true)
+        return clean.contains("; wv", ignoreCase = true)
     }
 
     fun resolveEffectiveUa(

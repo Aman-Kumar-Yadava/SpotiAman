@@ -23,8 +23,8 @@
     <string name="tab_themes">Themes</string>
     <string name="tab_scripts">Scripts</string>
     <string name="tab_rules">Rules</string>
-    <string name="tab_help">Help</string>
-    <string name="rate_title">Enjoyed using Blockify?</string>
+    <string name="tab_help">About</string>
+    <string name="rate_title">Enjoying SpotiAman?</string>
     <string name="rate_subtitle">Rate your Spotify Web experience:</string>
     <string name="cd_open_blockify_controls">Open Blockify ad blocker controls</string>
     <string name="cd_navigate_back">Go back</string>

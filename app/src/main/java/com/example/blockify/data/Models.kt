@@ -102,6 +102,12 @@ data class RulesetInfo(
     val isEnabled: Boolean
 )
 
+data class CustomUaHistoryItem(
+    val userAgent: String,
+    val isDesktop: Boolean,
+    val savedAtMs: Long = System.currentTimeMillis()
+)
+
 data class BlockedEvent(
     val id: Long,
     val timestampMs: Long,
@@ -127,6 +133,8 @@ data class BlockifyUiState(
     val autoOrientationMode: Boolean = true,
     val customDesktopUa: String = "",
     val customMobileUa: String = "",
+    val customUaHistory: List<CustomUaHistoryItem> = emptyList(),
+    val lastVisitedUrl: String = DEFAULT_SPOTIFY_URL,
     val autoMuteAds: Boolean = true,
     val cosmeticBlocking: Boolean = true,
     val elegantUi: Boolean = true,
