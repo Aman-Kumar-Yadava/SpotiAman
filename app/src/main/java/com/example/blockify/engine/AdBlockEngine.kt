@@ -185,7 +185,15 @@ class AdBlockEngine(private val context: Context) {
         val lowerPageHost = pageHost.lowercase()
         if (isHostExcluded(lowerPageHost, exceptions)) return BlockDecision(false)
         if (lowerPageHost.contains("spotify.com") && !spotifyEnabled) return BlockDecision(false)
-        if (lowerPageHost.contains("accounts.google.com") || lowerPageHost.contains("accounts.spotify.com")) {
+        if (lowerPageHost.contains("accounts.") ||
+            lowerPageHost.contains("google.com") ||
+            lowerPageHost.contains("gstatic.com") ||
+            lowerPageHost.contains("googleapis.com") ||
+            lowerPageHost.contains("googleusercontent.com") ||
+            lowerPageHost.contains("recaptcha.net") ||
+            lowerPageHost == "login.app.spotify.com" ||
+            lowerPageHost == "login5.spotify.com"
+        ) {
             return BlockDecision(false)
         }
 
@@ -707,32 +715,31 @@ class AdBlockEngine(private val context: Context) {
         const val DESKTOP_CHROME_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
 
-        // Regular Android 17 Chrome UA (reduced UA format, no "; wv" or "Mobile" token)
+        // Matches Chrome for Android "Desktop site" UA so Spotify Web plays in portrait without "Not supported"
         const val MOBILE_SPOTIFY_UA =
-            "Mozilla/5.0 (Linux; Android 17; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
 
-        // Clean Android 17 Chrome mobile UA (no "; wv" or "Version/4.0") for Google Sign-In
+        // Frozen Chrome reduced mobile UA (all modern Android versions send "Android 10; K")
         const val OAUTH_CLEAN_UA =
-            "Mozilla/5.0 (Linux; Android 17; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36"
 
         val UA_PRESETS = listOf(
             UaPreset("Chrome Windows (Desktop)", DESKTOP_CHROME_UA, true),
+            UaPreset("Chrome Linux (Portrait)", MOBILE_SPOTIFY_UA, false),
             UaPreset(
                 "Chrome macOS (Desktop)",
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
                 true
             ),
-            UaPreset("Chrome Linux (Desktop)", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36", true),
-            UaPreset("Chrome Android 17 (Portrait)", MOBILE_SPOTIFY_UA, false),
             UaPreset(
-                "Chrome Android 17 Tablet",
-                "Mozilla/5.0 (Linux; Android 17; SM-X920) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+                "ChromeOS (Portrait)",
+                "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
                 false
             ),
             UaPreset(
-                "Safari iPadOS",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
-                false
+                "Edge Windows (Desktop)",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 Edg/138.0.0.0",
+                true
             )
         )
 

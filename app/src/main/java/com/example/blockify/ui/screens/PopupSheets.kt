@@ -90,6 +90,7 @@ import com.example.blockify.data.PopupTab
 import com.example.blockify.data.RulesetInfo
 import com.example.blockify.data.UserScript
 import com.example.blockify.engine.AdBlockEngine
+import com.example.blockify.engine.ChromeEnvironment
 import com.example.blockify.ui.components.BlockifyCounterPill
 import com.example.blockify.ui.components.BlockifyToggleRow
 import com.example.blockify.ui.components.BlockifyToggleSwitch
@@ -835,6 +836,13 @@ private fun UserAgentEditorDialog(
             )
         },
         text = {
+            val context = LocalContext.current
+            val defaultDesktopUa = remember { ChromeEnvironment.buildDesktopChromeUa(context) }
+            val defaultPortraitUa = remember { ChromeEnvironment.buildPortraitChromeUa(context) }
+            val presets = remember { ChromeEnvironment.buildSupportedPresets(context) }
+            val desktopWarning = ChromeEnvironment.isUnsupportedSpotifyUa(desktopText)
+            val mobileWarning = ChromeEnvironment.isUnsupportedSpotifyUa(mobileText)
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -842,7 +850,7 @@ private fun UserAgentEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Leave blank to use Spotify-playable defaults.",
+                    text = "Leave blank to use verified Spotify-playable Chrome defaults matched to your device's Chromium version.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
@@ -857,7 +865,7 @@ private fun UserAgentEditorDialog(
                     onValueChange = { desktopText = it },
                     placeholder = {
                         Text(
-                            text = AdBlockEngine.DESKTOP_CHROME_UA,
+                            text = defaultDesktopUa,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall
@@ -868,6 +876,10 @@ private fun UserAgentEditorDialog(
                         fontSize = 11.sp
                     ),
                     maxLines = 4,
+                    isError = desktopWarning,
+                    supportingText = if (desktopWarning) {
+                        { Text("Spotify Web rejects Android, Mobile, iOS, and WebView tokens.") }
+                    } else null,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = palette.primary,
                         unfocusedBorderColor = palette.border,
@@ -880,7 +892,7 @@ private fun UserAgentEditorDialog(
                 )
 
                 Text(
-                    text = "Mobile / Portrait Mode",
+                    text = "Portrait Mode (Chrome Desktop-Site)",
                     style = MaterialTheme.typography.labelLarge,
                     color = palette.secondary
                 )
@@ -889,7 +901,7 @@ private fun UserAgentEditorDialog(
                     onValueChange = { mobileText = it },
                     placeholder = {
                         Text(
-                            text = AdBlockEngine.MOBILE_SPOTIFY_UA,
+                            text = defaultPortraitUa,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall
@@ -900,6 +912,10 @@ private fun UserAgentEditorDialog(
                         fontSize = 11.sp
                     ),
                     maxLines = 4,
+                    isError = mobileWarning,
+                    supportingText = if (mobileWarning) {
+                        { Text("Spotify Web rejects Android, Mobile, iOS, and WebView tokens. Tap Reset or a preset below.") }
+                    } else null,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = palette.secondary,
                         unfocusedBorderColor = palette.border,
@@ -912,7 +928,7 @@ private fun UserAgentEditorDialog(
                 )
 
                 Text(
-                    text = "Quick Presets",
+                    text = "Supported Presets",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.textSecondary
                 )
@@ -922,9 +938,10 @@ private fun UserAgentEditorDialog(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AdBlockEngine.UA_PRESETS.forEach { preset ->
+                    presets.forEach { preset ->
                         Surface(
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(50.dp))
                                 .clickable {
                                     if (preset.isDesktop) {
@@ -941,13 +958,17 @@ private fun UserAgentEditorDialog(
                                 else palette.secondary.copy(alpha = 0.45f)
                             )
                         ) {
-                            Text(
-                                text = preset.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (preset.isDesktop) palette.primary else palette.secondary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                maxLines = 1
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (preset.isDesktop) palette.primary else palette.secondary,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

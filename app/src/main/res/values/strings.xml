@@ -53,7 +53,7 @@
     <string name="elegant_ui">Elegant mobile Spotify UI</string>
     <string name="elegant_ui_desc">Harmonizes Spotify Web colors, typography, and mobile spacing</string>
     <string name="google_login_title">Sign in with Google</string>
-    <string name="google_login_desc">Signs directly into this app (shares cookies) or import sp_dc</string>
+    <string name="google_login_desc">Signs in with Google right in this tab — stays logged in</string>
     <string name="google_login_button">Sign In</string>
     <string name="tab_widgets">Widgets</string>
     <string name="notification_channel_name">Media Player</string>
