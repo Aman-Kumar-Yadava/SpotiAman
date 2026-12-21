@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -17,12 +16,14 @@ import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.example.blockify.MainActivity
 import com.example.blockify.R
+import com.example.blockify.media.BlockifyMediaService
 import com.example.blockify.media.MediaCommand
 import com.example.blockify.media.NowPlayingSnapshot
 import com.example.blockify.media.PlaybackBus
 
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        PlaybackBus.init(context)
         when (intent.action) {
             ACTION_PLAY_PAUSE -> PlaybackBus.dispatch(MediaCommand.PlayPause)
             ACTION_NEXT -> PlaybackBus.dispatch(MediaCommand.Next)
@@ -56,14 +57,16 @@ object BlockifyWidgetUpdater {
     @Volatile
     private var cachedArtCircle: Bitmap? = null
 
-    fun updateAll(context: Context, snapshot: NowPlayingSnapshot = PlaybackBus.snapshot.value) {
+    fun updateAll(context: Context, snapshot: NowPlayingSnapshot? = null) {
         try {
+            PlaybackBus.init(context)
+            val effective = snapshot ?: PlaybackBus.snapshot.value
             val manager = AppWidgetManager.getInstance(context) ?: return
-            updateProvider(context, manager, MiniPlayerWidget::class.java, snapshot)
-            updateProvider(context, manager, MusicBarWidget::class.java, snapshot)
-            updateProvider(context, manager, NowPlayingCardWidget::class.java, snapshot)
-            updateProvider(context, manager, AdShieldStatsWidget::class.java, snapshot)
-            updateProvider(context, manager, ControlPillWidget::class.java, snapshot)
+            updateProvider(context, manager, MiniPlayerWidget::class.java, effective)
+            updateProvider(context, manager, MusicBarWidget::class.java, effective)
+            updateProvider(context, manager, NowPlayingCardWidget::class.java, effective)
+            updateProvider(context, manager, AdShieldStatsWidget::class.java, effective)
+            updateProvider(context, manager, ControlPillWidget::class.java, effective)
         } catch (_: Exception) {
             // Safe fallback if launcher widget binder is unavailable
         }
@@ -74,11 +77,13 @@ object BlockifyWidgetUpdater {
         manager: AppWidgetManager,
         appWidgetId: Int,
         cls: Class<out AppWidgetProvider>,
-        snapshot: NowPlayingSnapshot = PlaybackBus.snapshot.value
+        snapshot: NowPlayingSnapshot? = null
     ) {
         try {
+            PlaybackBus.init(context)
+            val effective = snapshot ?: PlaybackBus.snapshot.value
             val options = manager.getAppWidgetOptions(appWidgetId)
-            val views = buildViewsForProvider(context, cls, snapshot, options)
+            val views = buildViewsForProvider(context, cls, effective, options)
             manager.updateAppWidget(appWidgetId, views)
         } catch (_: Exception) {
             // Avoid crashing if a single widget instance fails IPC
@@ -215,7 +220,7 @@ object BlockifyWidgetUpdater {
                 cachedArtRounded?.isRecycled == true || cachedArtCircle?.isRecycled == true
             ) {
                 lastArtSourceRef = src
-                cachedArtRounded = PlaybackBus.toRoundedBitmap(src, targetPx = 192, radiusFraction = 0.18f)
+                cachedArtRounded = PlaybackBus.toRoundedBitmap(src, targetPx = 192, radiusFraction = 0.20f)
                 cachedArtCircle = PlaybackBus.toRoundedBitmap(src, targetPx = 144, radiusFraction = 0.5f)
             }
             return if (circle) cachedArtCircle else cachedArtRounded
@@ -233,7 +238,7 @@ object BlockifyWidgetUpdater {
             val out = PlaybackBus.toRoundedBitmap(
                 raw,
                 targetPx = if (circle) 144 else 160,
-                radiusFraction = if (circle) 0.5f else 0.18f
+                radiusFraction = if (circle) 0.5f else 0.20f
             )
             raw.recycle()
             if (circle) cachedPlaceholderCircle = out else cachedPlaceholderRounded = out
@@ -243,14 +248,37 @@ object BlockifyWidgetUpdater {
         }
     }
 
-    private fun applyCardStyle(views: RemoteViews, snapshot: NowPlayingSnapshot) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorStateList(
-                R.id.widget_root,
-                "setBackgroundTintList",
-                ColorStateList.valueOf(snapshot.dominantDarkColor)
-            )
-        }
+    private fun applyGradientBackdrop(
+        views: RemoteViews,
+        snapshot: NowPlayingSnapshot,
+        widthPx: Int,
+        heightPx: Int,
+        radiusPx: Float,
+        cacheSlot: String
+    ) {
+        val bg = WidgetVisuals.renderGradientCard(
+            widthPx = widthPx,
+            heightPx = heightPx,
+            radiusPx = radiusPx,
+            darkColor = snapshot.dominantDarkColor,
+            midColor = snapshot.dominantMidColor,
+            accentColor = snapshot.accentColor,
+            wavePhase = snapshot.wavePhase,
+            isPlaying = snapshot.isPlaying,
+            cacheSlot = cacheSlot
+        )
+        views.setImageViewBitmap(R.id.widget_bg, bg)
+    }
+
+    private fun bindWaveBars(views: RemoteViews, snapshot: NowPlayingSnapshot) {
+        val bars = WidgetVisuals.renderEqWaveBars(
+            widthPx = 64,
+            heightPx = 44,
+            phase = snapshot.wavePhase,
+            accentColor = snapshot.accentColor,
+            isPlaying = snapshot.isPlaying
+        )
+        views.setImageViewBitmap(R.id.widget_wave_bars, bars)
     }
 
     private fun bindArtwork(context: Context, views: RemoteViews, snapshot: NowPlayingSnapshot, circle: Boolean = false) {
@@ -267,7 +295,7 @@ object BlockifyWidgetUpdater {
 
     private fun buildMiniCompactViews(context: Context, snapshot: NowPlayingSnapshot): RemoteViews {
         return RemoteViews(context.packageName, R.layout.widget_mini_compact).apply {
-            applyCardStyle(this, snapshot)
+            applyGradientBackdrop(this, snapshot, 360, 140, 48f, "card")
             setTextViewText(R.id.widget_title, snapshot.title)
             setTextViewText(R.id.widget_artist, snapshot.artist)
             setImageViewResource(R.id.widget_btn_play_pause, playIcon(snapshot))
@@ -279,11 +307,12 @@ object BlockifyWidgetUpdater {
 
     private fun buildMiniPlayerViews(context: Context, snapshot: NowPlayingSnapshot): RemoteViews {
         return RemoteViews(context.packageName, R.layout.widget_mini_player).apply {
-            applyCardStyle(this, snapshot)
+            applyGradientBackdrop(this, snapshot, 460, 140, 48f, "card")
             setTextViewText(R.id.widget_title, snapshot.title)
             setTextViewText(R.id.widget_artist, snapshot.artist)
             setImageViewResource(R.id.widget_btn_play_pause, playIcon(snapshot))
             bindArtwork(context, this, snapshot)
+            bindWaveBars(this, snapshot)
             setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
             setOnClickPendingIntent(R.id.widget_btn_play_pause, actionIntent(context, WidgetActionReceiver.ACTION_PLAY_PAUSE, 201))
             setOnClickPendingIntent(R.id.widget_btn_next, actionIntent(context, WidgetActionReceiver.ACTION_NEXT, 202))
@@ -292,11 +321,12 @@ object BlockifyWidgetUpdater {
 
     private fun buildMusicBarViews(context: Context, snapshot: NowPlayingSnapshot): RemoteViews {
         return RemoteViews(context.packageName, R.layout.widget_music_bar).apply {
-            applyCardStyle(this, snapshot)
+            applyGradientBackdrop(this, snapshot, 680, 148, 48f, "card")
             setTextViewText(R.id.widget_title, snapshot.title)
             setTextViewText(R.id.widget_artist, snapshot.artist)
             setImageViewResource(R.id.widget_btn_play_pause, playIcon(snapshot))
             bindArtwork(context, this, snapshot)
+            bindWaveBars(this, snapshot)
             setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
             setOnClickPendingIntent(R.id.widget_btn_prev, actionIntent(context, WidgetActionReceiver.ACTION_PREV, 211))
             setOnClickPendingIntent(R.id.widget_btn_play_pause, actionIntent(context, WidgetActionReceiver.ACTION_PLAY_PAUSE, 212))
@@ -306,14 +336,23 @@ object BlockifyWidgetUpdater {
 
     private fun buildNowPlayingViews(context: Context, snapshot: NowPlayingSnapshot): RemoteViews {
         return RemoteViews(context.packageName, R.layout.widget_now_playing_card).apply {
-            applyCardStyle(this, snapshot)
+            applyGradientBackdrop(this, snapshot, 680, 340, 48f, "card")
             setTextViewText(R.id.widget_title, snapshot.title)
             setTextViewText(R.id.widget_artist, snapshot.artist)
-            setProgressBar(R.id.widget_progress, 100, snapshot.progressPercent, false)
+            val waveProgress = WidgetVisuals.renderWaveProgress(
+                widthPx = 560,
+                heightPx = 38,
+                progressFraction = if (snapshot.durationMs > 0L) snapshot.progressFraction else if (snapshot.isPlaying) 0.42f else 0f,
+                phase = snapshot.wavePhase,
+                accentColor = snapshot.accentColor,
+                isPlaying = snapshot.isPlaying
+            )
+            setImageViewBitmap(R.id.widget_wave_progress, waveProgress)
             setTextViewText(R.id.widget_time_elapsed, PlaybackBus.formatDurationMs(snapshot.positionMs))
             setTextViewText(R.id.widget_time_total, PlaybackBus.formatDurationMs(snapshot.durationMs))
             setImageViewResource(R.id.widget_btn_play_pause, playIcon(snapshot))
             bindArtwork(context, this, snapshot)
+            bindWaveBars(this, snapshot)
             setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
             setOnClickPendingIntent(R.id.widget_btn_prev, actionIntent(context, WidgetActionReceiver.ACTION_PREV, 221))
             setOnClickPendingIntent(R.id.widget_btn_play_pause, actionIntent(context, WidgetActionReceiver.ACTION_PLAY_PAUSE, 222))
@@ -323,10 +362,11 @@ object BlockifyWidgetUpdater {
 
     private fun buildAlbumTileViews(context: Context, snapshot: NowPlayingSnapshot): RemoteViews {
         return RemoteViews(context.packageName, R.layout.widget_ad_shield_stats).apply {
-            applyCardStyle(this, snapshot)
+            applyGradientBackdrop(this, snapshot, 340, 340, 48f, "tile")
             bindArtwork(context, this, snapshot)
             setTextViewText(R.id.widget_title, snapshot.title)
             setTextViewText(R.id.widget_artist, snapshot.artist)
+            bindWaveBars(this, snapshot)
             setImageViewResource(R.id.widget_btn_play_pause, playIcon(snapshot))
             setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
             setOnClickPendingIntent(R.id.widget_btn_prev, actionIntent(context, WidgetActionReceiver.ACTION_PREV, 231))
@@ -337,9 +377,10 @@ object BlockifyWidgetUpdater {
 
     private fun buildControlPillViews(context: Context, snapshot: NowPlayingSnapshot): RemoteViews {
         return RemoteViews(context.packageName, R.layout.widget_control_pill).apply {
-            applyCardStyle(this, snapshot)
+            applyGradientBackdrop(this, snapshot, 520, 140, 70f, "pill")
             setImageViewResource(R.id.widget_btn_play_pause, playIcon(snapshot))
             bindArtwork(context, this, snapshot, circle = true)
+            bindWaveBars(this, snapshot)
             setOnClickPendingIntent(R.id.widget_root, openAppIntent(context))
             setOnClickPendingIntent(R.id.widget_btn_prev, actionIntent(context, WidgetActionReceiver.ACTION_PREV, 241))
             setOnClickPendingIntent(R.id.widget_btn_play_pause, actionIntent(context, WidgetActionReceiver.ACTION_PLAY_PAUSE, 242))
@@ -348,52 +389,88 @@ object BlockifyWidgetUpdater {
     }
 }
 
+private fun syncOnWidgetEvent(context: Context) {
+    PlaybackBus.init(context)
+    PlaybackBus.requestRefresh()
+    BlockifyMediaService.sync(context)
+}
+
 class MiniPlayerWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        syncOnWidgetEvent(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        syncOnWidgetEvent(context)
         ids.forEach { BlockifyWidgetUpdater.updateSingle(context, manager, it, javaClass) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        PlaybackBus.init(context)
         BlockifyWidgetUpdater.updateSingle(context, manager, appWidgetId, javaClass)
     }
 }
 
 class MusicBarWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        syncOnWidgetEvent(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        syncOnWidgetEvent(context)
         ids.forEach { BlockifyWidgetUpdater.updateSingle(context, manager, it, javaClass) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        PlaybackBus.init(context)
         BlockifyWidgetUpdater.updateSingle(context, manager, appWidgetId, javaClass)
     }
 }
 
 class NowPlayingCardWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        syncOnWidgetEvent(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        syncOnWidgetEvent(context)
         ids.forEach { BlockifyWidgetUpdater.updateSingle(context, manager, it, javaClass) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        PlaybackBus.init(context)
         BlockifyWidgetUpdater.updateSingle(context, manager, appWidgetId, javaClass)
     }
 }
 
 class AdShieldStatsWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        syncOnWidgetEvent(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        syncOnWidgetEvent(context)
         ids.forEach { BlockifyWidgetUpdater.updateSingle(context, manager, it, javaClass) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        PlaybackBus.init(context)
         BlockifyWidgetUpdater.updateSingle(context, manager, appWidgetId, javaClass)
     }
 }
 
 class ControlPillWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        syncOnWidgetEvent(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        syncOnWidgetEvent(context)
         ids.forEach { BlockifyWidgetUpdater.updateSingle(context, manager, it, javaClass) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        PlaybackBus.init(context)
         BlockifyWidgetUpdater.updateSingle(context, manager, appWidgetId, javaClass)
     }
 }

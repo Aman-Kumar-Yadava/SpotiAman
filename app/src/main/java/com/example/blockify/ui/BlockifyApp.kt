@@ -135,7 +135,7 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 .navigationBarsPadding()
         )
 
-        // Draggable Floating Blockify Shield Orb (shown/hidden by the Quick Settings "Blockify" tile)
+        // Draggable Floating Blockify Shield Orb (shown/hidden by the Shield menu & Quick Settings tile)
         AnimatedVisibility(
             visible = uiState.showShieldOrb,
             enter = fadeIn(),
@@ -144,17 +144,17 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = 14.dp, end = 12.dp)
-                .offset { IntOffset(orbOffsetX.roundToInt(), orbOffsetY.roundToInt()) }
-                .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        orbOffsetX += dragAmount.x
-                        orbOffsetY += dragAmount.y
-                    }
-                }
         ) {
             Surface(
                 modifier = Modifier
+                    .offset { IntOffset(orbOffsetX.roundToInt(), orbOffsetY.roundToInt()) }
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            orbOffsetX += dragAmount.x
+                            orbOffsetY += dragAmount.y
+                        }
+                    }
                     .shadow(10.dp, RoundedCornerShape(50.dp))
                     .clip(RoundedCornerShape(50.dp))
                     .clickable { viewModel.setPopupOpen(true, PopupTab.SHIELD) }
@@ -290,6 +290,7 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 onToggleElegantUi = viewModel::toggleElegantUi,
                 onToggleDesktopMode = viewModel::toggleDesktopMode,
                 onToggleAutoOrientation = viewModel::toggleAutoOrientationMode,
+                onToggleReloadOnOrientation = viewModel::toggleReloadOnOrientationChange,
                 onSaveCustomUserAgents = viewModel::saveCustomUserAgents,
                 onDeleteUaHistory = viewModel::deleteUaHistoryItem,
                 onClearUaHistory = viewModel::clearUaHistory,

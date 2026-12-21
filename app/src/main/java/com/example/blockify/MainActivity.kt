@@ -35,6 +35,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshShieldOrb()
+        com.example.blockify.media.PlaybackBus.requestRefresh()
+        if (com.example.blockify.media.BlockifyMediaService.canPostNotifications(this)) {
+            com.example.blockify.media.BlockifyMediaService.sync(this)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

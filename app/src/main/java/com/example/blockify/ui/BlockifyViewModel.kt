@@ -22,6 +22,7 @@ import com.example.blockify.engine.UserScriptEngine
 import com.example.blockify.media.BlockifyMediaService
 import com.example.blockify.media.MediaCommand
 import com.example.blockify.media.PlaybackBus
+import com.example.blockify.service.BlockifyShieldTileService
 import com.example.blockify.util.CloakAlias
 import com.example.blockify.util.CloakManager
 import com.example.blockify.widgets.BlockifyWidgetUpdater
@@ -63,6 +64,17 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
     }
 
     init {
+        PlaybackBus.init(application)
+        val cachedSong = PlaybackBus.snapshot.value
+        if (cachedSong.title != "Nothing playing") {
+            _uiState.update {
+                it.copy(
+                    nowPlayingTitle = cachedSong.title,
+                    nowPlayingArtist = cachedSong.artist,
+                    isPlaying = cachedSong.isPlaying
+                )
+            }
+        }
         viewModelScope.launch {
             val counts = adBlockEngine.loadFilters()
             _uiState.update { it.copy(ruleCounts = counts) }
@@ -76,6 +88,7 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                         spotifyEnabled = stored.spotifyEnabled,
                         desktopMode = stored.desktopMode,
                         autoOrientationMode = stored.autoOrientationMode,
+                        reloadOnOrientationChange = stored.reloadOnOrientationChange,
                         customDesktopUa = stored.customDesktopUa,
                         customMobileUa = stored.customMobileUa,
                         customUaHistory = stored.customUaHistory,
@@ -111,6 +124,11 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+        viewModelScope.launch {
+            BlockifyShieldTileService.orbVisibilityChanges.collect { visible ->
+                _uiState.update { it.copy(showShieldOrb = visible) }
+            }
+        }
     }
 
     fun onPlaybackMetadata(
@@ -136,8 +154,8 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
             viewModelScope.launch {
                 val bmp = PlaybackBus.loadArtworkIfNeeded(artworkUrl)
                 if (bmp != null) {
-                    BlockifyMediaService.sync(getApplication())
                     BlockifyWidgetUpdater.updateAll(getApplication())
+                    BlockifyMediaService.sync(getApplication())
                 }
             }
         }
@@ -476,10 +494,18 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showShieldOrb = visible) }
         viewModelScope.launch {
             preferences.setShowShieldOrb(visible)
+            BlockifyShieldTileService.requestTileSync(getApplication())
             showToast(
                 if (visible) "Floating shield icon shown"
                 else "Shield hidden — tap Blockify in Quick Settings to show"
             )
+        }
+    }
+
+    fun refreshShieldOrb() {
+        viewModelScope.launch {
+            val visible = preferences.settingsFlow.first().showShieldOrb
+            _uiState.update { it.copy(showShieldOrb = visible) }
         }
     }
 
@@ -643,6 +669,17 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
             showToast(
                 if (enabled) "Auto orientation mode ON (Portrait=Mobile, Landscape=Desktop)"
                 else "Manual mode lock enabled"
+            )
+        }
+    }
+
+    fun toggleReloadOnOrientationChange(enabled: Boolean) {
+        _uiState.update { it.copy(reloadOnOrientationChange = enabled) }
+        viewModelScope.launch {
+            preferences.setReloadOnOrientationChange(enabled)
+            showToast(
+                if (enabled) "Will reload on orientation change"
+                else "Reload on orientation change disabled"
             )
         }
     }

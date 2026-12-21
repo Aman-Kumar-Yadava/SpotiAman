@@ -16,6 +16,8 @@
     <string name="desktop_mode_desc">Full widescreen desktop player layout</string>
     <string name="auto_orientation_mode">Auto-switch by orientation</string>
     <string name="auto_orientation_mode_desc">Mobile mode in portrait, Desktop mode in landscape</string>
+    <string name="reload_on_orientation_change">Reload on orientation change</string>
+    <string name="reload_on_orientation_change_desc">Refreshes page when rotating between portrait &amp; landscape</string>
     <string name="ad_break_muted">Ad break detected — audio muted</string>
     <string name="update_notice_title">Blockify Engine Active</string>
     <string name="update_notice_body">Bundled rules and scripts from Blockify v1.9.9.2 are running natively inside the Spotify Web player.</string>

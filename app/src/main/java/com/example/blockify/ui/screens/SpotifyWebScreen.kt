@@ -16,8 +16,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,11 +31,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,12 +48,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -170,7 +180,13 @@ class WebPlayerController {
             MediaCommand.ToggleShield -> null
         }
         if (script != null) {
-            webView?.post { webView?.evaluateJavascript(script, null) }
+            webView?.post {
+                webView?.evaluateJavascript(script, null)
+                webView?.postDelayed({
+                    val sync = "(function(){var s=window[Symbol.for('__sa_media_sync')];if(s&&s.forceReport)s.forceReport();})();"
+                    webView?.evaluateJavascript(sync, null)
+                }, 320L)
+            }
         }
     }
 }
@@ -297,6 +313,17 @@ fun SpotifyWebScreen(
         }
     }
 
+    // Re-push live metadata whenever a widget is newly added or updated on the home screen
+    LaunchedEffect(Unit) {
+        PlaybackBus.refreshRequests.collect {
+            val wv = controller.webView ?: return@collect
+            val url = wv.url ?: return@collect
+            if (!isAuthOrLoginUrl(url) && AdBlockEngine.extractDisplayHost(url) == "open.spotify.com") {
+                wv.evaluateJavascript(viewModel.adBlockEngine.buildMediaSyncScript(), null)
+            }
+        }
+    }
+
     // Re-sync auto-mute, cosmetic rules, Elegant Mobile UI CSS, and active theme live
     LaunchedEffect(
         uiState.autoMuteAds,
@@ -374,22 +401,69 @@ fun SpotifyWebScreen(
 
         var lastAppliedDesktopMode by remember { mutableStateOf<Boolean?>(null) }
         var lastAppliedUa by remember { mutableStateOf<String?>(null) }
+        var lastIsLandscape by remember { mutableStateOf<Boolean?>(null) }
+        var lastManualDesktopMode by remember { mutableStateOf<Boolean?>(null) }
+        var lastCustomDesktopUa by remember { mutableStateOf<String?>(null) }
+        var lastCustomMobileUa by remember { mutableStateOf<String?>(null) }
 
-        // Apply UA/viewport changes safely — NEVER reload or swap identity mid-login (which logs users out!)
-        LaunchedEffect(effectiveDesktopMode, effectiveUa) {
+        var rawPullFraction by remember { mutableFloatStateOf(0f) }
+        var isPullRefreshing by remember { mutableStateOf(false) }
+
+        LaunchedEffect(uiState.pageProgress, uiState.pageError) {
+            if (isPullRefreshing && (uiState.pageProgress >= 95 || uiState.pageError != null)) {
+                isPullRefreshing = false
+                rawPullFraction = 0f
+            }
+        }
+        LaunchedEffect(isPullRefreshing) {
+            if (isPullRefreshing) {
+                delay(3500L)
+                isPullRefreshing = false
+                rawPullFraction = 0f
+            }
+        }
+
+        // Apply UA/viewport changes safely — NEVER reload mid-login or when user disabled reload-on-rotate!
+        LaunchedEffect(effectiveDesktopMode, effectiveUa, isLandscape, uiState.desktopMode, uiState.customDesktopUa, uiState.customMobileUa) {
             val wv = controller.webView ?: return@LaunchedEffect
             val prevMode = lastAppliedDesktopMode
             val prevUa = lastAppliedUa
+            val prevLandscape = lastIsLandscape
+            val prevManualDesktop = lastManualDesktopMode
+            val prevCustomDesktop = lastCustomDesktopUa
+            val prevCustomMobile = lastCustomMobileUa
+
             if (prevMode == null && prevUa == null) {
                 lastAppliedDesktopMode = effectiveDesktopMode
                 lastAppliedUa = effectiveUa
+                lastIsLandscape = isLandscape
+                lastManualDesktopMode = uiState.desktopMode
+                lastCustomDesktopUa = uiState.customDesktopUa
+                lastCustomMobileUa = uiState.customMobileUa
                 return@LaunchedEffect
             }
+
+            val rotatedOnly = prevLandscape != isLandscape &&
+                prevManualDesktop == uiState.desktopMode &&
+                prevCustomDesktop == uiState.customDesktopUa &&
+                prevCustomMobile == uiState.customMobileUa
+
+            lastIsLandscape = isLandscape
+            lastManualDesktopMode = uiState.desktopMode
+            lastCustomDesktopUa = uiState.customDesktopUa
+            lastCustomMobileUa = uiState.customMobileUa
+
             if (prevMode != effectiveDesktopMode || prevUa != effectiveUa) {
                 // Keep a single consistent browser fingerprint throughout any Spotify/Google sign-in flow
                 if (isAuthOrLoginUrl(wv.url)) return@LaunchedEffect
                 lastAppliedDesktopMode = effectiveDesktopMode
                 lastAppliedUa = effectiveUa
+                if (rotatedOnly && !uiState.reloadOnOrientationChange) {
+                    // Honor user preference: adjust viewport cleanly without interrupting playback or reloading
+                    wv.settings.useWideViewPort = effectiveDesktopMode
+                    wv.settings.loadWithOverviewMode = effectiveDesktopMode
+                    return@LaunchedEffect
+                }
                 ChromeEnvironment.applyCleanChromeEnvironment(
                     settings = wv.settings,
                     context = context,
@@ -408,8 +482,11 @@ fun SpotifyWebScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("spotify_webview"),
+            update = { container ->
+                container.isRefreshing = isPullRefreshing
+            },
             factory = { ctx ->
-                WebView(ctx).apply {
+                val webView = WebView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -602,6 +679,7 @@ fun SpotifyWebScreen(
                             if (isAuthOrLoginUrl(targetUrl)) return
                             val host = AdBlockEngine.extractDisplayHost(targetUrl)
                             if (host == "open.spotify.com") {
+                                view?.evaluateJavascript(currentViewModel.adBlockEngine.buildMediaSyncScript(), null)
                                 val injection = currentViewModel.getInjectionScriptForUrl(targetUrl)
                                 if (injection != null) {
                                     view?.evaluateJavascript(injection, null)
@@ -622,6 +700,7 @@ fun SpotifyWebScreen(
                             if (isAuthOrLoginUrl(targetUrl)) return
                             val host = AdBlockEngine.extractDisplayHost(targetUrl)
                             if (host == "open.spotify.com") {
+                                view?.evaluateJavascript(currentViewModel.adBlockEngine.buildMediaSyncScript(), null)
                                 val injection = currentViewModel.getInjectionScriptForUrl(targetUrl)
                                 if (injection != null) {
                                     view?.evaluateJavascript(injection, null)
@@ -656,13 +735,41 @@ fun SpotifyWebScreen(
                         showResumeOverlay = false
                         loadUrl(deepLink)
                     } else if (WebViewSessionStore.restoreState(ctx, this)) {
-                        postDelayed({ showResumeOverlay = false }, 280L)
+                        postDelayed({
+                            showResumeOverlay = false
+                            val restoredUrl = url ?: ""
+                            if (!isAuthOrLoginUrl(restoredUrl) &&
+                                AdBlockEngine.extractDisplayHost(restoredUrl) == "open.spotify.com"
+                            ) {
+                                evaluateJavascript(currentViewModel.adBlockEngine.buildMediaSyncScript(), null)
+                            }
+                        }, 360L)
                     } else {
                         val resumeUrl = currentViewModel.uiState.value.lastVisitedUrl
                             .takeIf { it.startsWith("https://open.spotify.com") }
                             ?: BlockifyUiState.DEFAULT_SPOTIFY_URL
                         loadUrl(resumeUrl)
                     }
+                }
+                PullToRefreshWebContainer(
+                    context = ctx,
+                    onPullProgress = { fraction ->
+                        rawPullFraction = fraction
+                    },
+                    onPullCancelled = {
+                        rawPullFraction = 0f
+                    },
+                    onTriggerRefresh = {
+                        isPullRefreshing = true
+                        rawPullFraction = 1f
+                        webView.reload()
+                    }
+                ).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    addView(webView)
                 }
             }
         )
@@ -680,6 +787,61 @@ fun SpotifyWebScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+            }
+        }
+
+        // Animated Pull-to-Refresh indicator badge
+        val targetIndicator = if (isPullRefreshing) 0.92f else rawPullFraction
+        val smoothPull by animateFloatAsState(
+            targetValue = targetIndicator,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            label = "pull_refresh_fraction"
+        )
+        if (smoothPull > 0.03f || isPullRefreshing) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp)
+                    .graphicsLayer {
+                        val clamped = smoothPull.coerceIn(0f, 1.35f)
+                        translationY = (clamped * 58f * density) - (36f * density)
+                        alpha = (clamped * 1.4f).coerceIn(0f, 1f)
+                        val sc = (0.72f + clamped * 0.28f).coerceIn(0.72f, 1.08f)
+                        scaleX = sc
+                        scaleY = sc
+                    }
+                    .testTag("pull_to_refresh_indicator"),
+                shape = CircleShape,
+                color = palette.surfaceElevated.copy(alpha = 0.96f),
+                shadowElevation = 8.dp,
+                border = BorderStroke(
+                    width = 1.25.dp,
+                    color = if (rawPullFraction >= 1f || isPullRefreshing) palette.primary else palette.borderSubtle
+                )
+            ) {
+                Box(
+                    modifier = Modifier.size(42.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isPullRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = palette.primary,
+                            strokeWidth = 2.5.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Pull to refresh",
+                            tint = if (rawPullFraction >= 1f) palette.primary else palette.textSecondary,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    rotationZ = smoothPull * 300f
+                                }
+                        )
+                    }
+                }
             }
         }
 

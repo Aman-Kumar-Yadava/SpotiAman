@@ -131,6 +131,7 @@ data class BlockifyUiState(
     val spotifyEnabled: Boolean = true,
     val desktopMode: Boolean = true,
     val autoOrientationMode: Boolean = true,
+    val reloadOnOrientationChange: Boolean = true,
     val customDesktopUa: String = "",
     val customMobileUa: String = "",
     val customUaHistory: List<CustomUaHistoryItem> = emptyList(),

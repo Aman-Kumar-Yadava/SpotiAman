@@ -114,6 +114,7 @@ fun BlockifyPopupSheetContent(
     onToggleElegantUi: (Boolean) -> Unit,
     onToggleDesktopMode: (Boolean) -> Unit,
     onToggleAutoOrientation: (Boolean) -> Unit,
+    onToggleReloadOnOrientation: (Boolean) -> Unit,
     onSaveCustomUserAgents: (String, String) -> Unit,
     onDeleteUaHistory: (CustomUaHistoryItem) -> Unit,
     onClearUaHistory: () -> Unit,
@@ -376,8 +377,10 @@ fun BlockifyPopupSheetContent(
                         onToggleAutoMute = onToggleAutoMute,
                         onToggleCosmetic = onToggleCosmetic,
                         onToggleElegantUi = onToggleElegantUi,
+                        onToggleShieldOrb = onToggleShieldOrb,
                         onToggleDesktopMode = onToggleDesktopMode,
                         onToggleAutoOrientation = onToggleAutoOrientation,
+                        onToggleReloadOnOrientation = onToggleReloadOnOrientation,
                         onSaveCustomUserAgents = onSaveCustomUserAgents,
                         onDeleteUaHistory = onDeleteUaHistory,
                         onClearUaHistory = onClearUaHistory,
@@ -532,8 +535,10 @@ private fun ShieldTabContent(
     onToggleAutoMute: (Boolean) -> Unit,
     onToggleCosmetic: (Boolean) -> Unit,
     onToggleElegantUi: (Boolean) -> Unit,
+    onToggleShieldOrb: (Boolean) -> Unit,
     onToggleDesktopMode: (Boolean) -> Unit,
     onToggleAutoOrientation: (Boolean) -> Unit,
+    onToggleReloadOnOrientation: (Boolean) -> Unit,
     onSaveCustomUserAgents: (String, String) -> Unit,
     onDeleteUaHistory: (CustomUaHistoryItem) -> Unit,
     onClearUaHistory: () -> Unit,
@@ -682,6 +687,18 @@ private fun ShieldTabContent(
         onCheckedChange = onToggleElegantUi,
         switchTestTag = "toggle_elegant_ui"
     )
+    BlockifyToggleRow(
+        title = "Floating Shield Icon",
+        subtitle = if (uiState.showShieldOrb) {
+            "Shown at top-right corner of Spotify"
+        } else {
+            "Hidden — tap Blockify in Quick Settings to show"
+        },
+        icon = Icons.Filled.Shield,
+        checked = uiState.showShieldOrb,
+        onCheckedChange = onToggleShieldOrb,
+        switchTestTag = "shield_toggle_orb"
+    )
     CompactActionRow(
         icon = Icons.Filled.Palette,
         title = "Theme",
@@ -777,6 +794,19 @@ private fun ShieldTabContent(
         onCheckedChange = onToggleAutoOrientation,
         accentColor = palette.primary,
         switchTestTag = "toggle_auto_orientation"
+    )
+    BlockifyToggleRow(
+        title = stringResource(R.string.reload_on_orientation_change),
+        subtitle = if (uiState.reloadOnOrientationChange) {
+            stringResource(R.string.reload_on_orientation_change_desc)
+        } else {
+            "Never reloads page when rotating device"
+        },
+        icon = Icons.Filled.Refresh,
+        checked = uiState.reloadOnOrientationChange,
+        onCheckedChange = onToggleReloadOnOrientation,
+        accentColor = palette.secondary,
+        switchTestTag = "toggle_reload_on_orientation"
     )
     BlockifyToggleRow(
         title = stringResource(R.string.desktop_mode),

@@ -700,6 +700,166 @@ class AdBlockEngine(private val context: Context) {
         """.trimIndent()
     }
 
+    /**
+     * Lightweight, always-on playback metadata reporter decoupled from ad-blocking rules.
+     * Supports both Desktop and Mobile Spotify Web layouts, MediaSession, DOM, <audio>, and document.title.
+     */
+    fun buildMediaSyncScript(): String {
+        return """
+            (function() {
+                'use strict';
+                var sym = Symbol.for('__sa_media_sync');
+                function emitMeta(payload) {
+                    try {
+                        var port = window._appMediaPort;
+                        if (!port) return;
+                        if (typeof port.postMessage === 'function') {
+                            port.postMessage(JSON.stringify(payload));
+                        } else if (typeof port.onPlaybackMetadata === 'function') {
+                            port.onPlaybackMetadata(
+                                payload.title || 'Nothing playing',
+                                payload.artist || 'Open Spotify',
+                                payload.art || '',
+                                !!payload.playing,
+                                payload.posMs || 0,
+                                payload.durMs || 0
+                            );
+                        }
+                    } catch (e) {}
+                }
+
+                function parseTimeToMs(str) {
+                    if (!str) return 0;
+                    var m = str.trim().match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+                    if (!m) return 0;
+                    if (m[3] !== undefined) {
+                        return (parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10)) * 1000;
+                    }
+                    return (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) * 1000;
+                }
+
+                function extractMeta(force) {
+                    try {
+                        var title = '';
+                        var artist = '';
+                        var art = '';
+                        if (navigator.mediaSession && navigator.mediaSession.metadata) {
+                            var md = navigator.mediaSession.metadata;
+                            title = (md.title || '').trim();
+                            artist = (md.artist || '').trim();
+                            if (md.artwork && md.artwork.length > 0) {
+                                var bestArt = md.artwork[md.artwork.length - 1];
+                                var bestSize = 0;
+                                for (var ai = 0; ai < md.artwork.length; ai++) {
+                                    var item = md.artwork[ai];
+                                    var sz = parseInt((item.sizes || '0').split('x')[0], 10) || 0;
+                                    if (item.src && sz >= bestSize) {
+                                        bestSize = sz;
+                                        bestArt = item;
+                                    }
+                                }
+                                art = (bestArt && bestArt.src) || '';
+                            }
+                        }
+
+                        if (!title) {
+                            var tEl = document.querySelector('[data-testid="context-item-link"], [data-testid="context-item-info-title"] a, [data-testid="now-playing-bar"] a[href*="/track/"]');
+                            if (tEl) title = (tEl.textContent || '').trim();
+                        }
+                        if (!artist) {
+                            var aEl = document.querySelector('[data-testid="context-item-info-subtitles"], [data-testid="context-item-info-artist"], [data-testid="now-playing-bar"] a[href*="/artist/"]');
+                            if (aEl) artist = (aEl.textContent || '').trim();
+                        }
+                        if (!art) {
+                            var imgEl = document.querySelector('[data-testid="now-playing-widget"] img, [data-testid="cover-art-image"], [data-testid="now-playing-bar"] img[src*="i.scdn.co/image/"], img[src*="i.scdn.co/image/ab67616d"]');
+                            if (imgEl && imgEl.src) art = imgEl.src;
+                        }
+
+                        // Fallback: parse document.title ("Song • Artist") on mobile Spotify Web
+                        if (!title && document.title) {
+                            var dt = document.title.replace(/\s*\|\s*Spotify.*$/i, '').replace(/\s*-\s*Spotify.*$/i, '').trim();
+                            if (dt && dt.indexOf('•') !== -1) {
+                                var parts = dt.split('•');
+                                if (parts[0] && parts[0].trim()) title = parts[0].trim();
+                                if (!artist && parts[1] && parts[1].trim()) artist = parts[1].trim();
+                            }
+                        }
+
+                        var mediaEl = document.querySelector('audio, video');
+                        var playBtn = document.querySelector('[data-testid="control-button-playpause"], button[aria-label="Pause"], button[aria-label="Play"]');
+                        var aria = playBtn ? (playBtn.getAttribute('aria-label') || '').toLowerCase() : '';
+                        var isPlaying = false;
+                        if (aria.indexOf('pause') !== -1) {
+                            isPlaying = true;
+                        } else if (aria.indexOf('play') !== -1) {
+                            isPlaying = false;
+                        } else if (navigator.mediaSession && navigator.mediaSession.playbackState) {
+                            isPlaying = navigator.mediaSession.playbackState === 'playing';
+                        } else if (mediaEl) {
+                            isPlaying = !mediaEl.paused && !mediaEl.ended && mediaEl.readyState > 1;
+                        }
+
+                        var posEl = document.querySelector('[data-testid="playback-position"]');
+                        var durEl = document.querySelector('[data-testid="playback-duration"]');
+                        var posMs = posEl ? parseTimeToMs(posEl.textContent) : 0;
+                        var durMs = durEl ? parseTimeToMs(durEl.textContent) : 0;
+                        if (durMs <= 0 && mediaEl && isFinite(mediaEl.duration) && mediaEl.duration > 0) {
+                            durMs = Math.round(mediaEl.duration * 1000);
+                        }
+                        if (posMs <= 0 && mediaEl && isFinite(mediaEl.currentTime) && mediaEl.currentTime > 0) {
+                            posMs = Math.round(mediaEl.currentTime * 1000);
+                        }
+
+                        if (!title && !isPlaying) return;
+                        var key = title + '|' + artist + '|' + art + '|' + isPlaying + '|' + Math.floor(posMs / 1000) + '|' + durMs;
+                        if (!force && window[sym] && window[sym].lastKey === key) return;
+                        if (!window[sym]) window[sym] = {};
+                        window[sym].lastKey = key;
+                        emitMeta({
+                            type: 'meta',
+                            title: title || 'Spotify Web',
+                            artist: artist || 'Spotify',
+                            art: art || '',
+                            playing: !!isPlaying,
+                            posMs: posMs,
+                            durMs: durMs
+                        });
+                    } catch (e) {}
+                }
+
+                if (window[sym] && window[sym].installed) {
+                    if (typeof window[sym].forceReport === 'function') window[sym].forceReport();
+                    return;
+                }
+                window[sym] = {
+                    installed: true,
+                    lastKey: '',
+                    forceReport: function() { extractMeta(true); }
+                };
+
+                function bindMediaEvents() {
+                    var els = document.querySelectorAll('audio, video');
+                    for (var i = 0; i < els.length; i++) {
+                        var el = els[i];
+                        if (el.__saBound) continue;
+                        el.__saBound = true;
+                        ['play', 'pause', 'loadedmetadata', 'ended', 'seeked'].forEach(function(ev) {
+                            el.addEventListener(ev, function() { extractMeta(true); }, { passive: true });
+                        });
+                    }
+                }
+
+                setInterval(function() {
+                    bindMediaEvents();
+                    extractMeta(false);
+                }, 1000);
+                document.addEventListener('visibilitychange', function() { extractMeta(true); });
+                bindMediaEvents();
+                extractMeta(true);
+            })();
+        """.trimIndent()
+    }
+
     private fun hexToRgba(hex: String, alpha: Double): String {
         val clean = hex.removePrefix("#")
         val value = clean.toLongOrNull(16) ?: return "rgba(168, 245, 200, $alpha)"

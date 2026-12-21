@@ -21,6 +21,7 @@ data class StoredSettings(
     val spotifyEnabled: Boolean = true,
     val desktopMode: Boolean = true,
     val autoOrientationMode: Boolean = true,
+    val reloadOnOrientationChange: Boolean = true,
     val customDesktopUa: String = "",
     val customMobileUa: String = "",
     val customUaHistory: List<CustomUaHistoryItem> = emptyList(),
@@ -53,6 +54,7 @@ class BlockifyPreferences(private val context: Context) {
         val SPOTIFY_ENABLED = booleanPreferencesKey("spotify_enabled")
         val DESKTOP_MODE = booleanPreferencesKey("desktop_mode")
         val AUTO_ORIENTATION_MODE = booleanPreferencesKey("auto_orientation_mode")
+        val RELOAD_ON_ORIENTATION_CHANGE = booleanPreferencesKey("reload_on_orientation_change")
         val CUSTOM_DESKTOP_UA = stringPreferencesKey("custom_desktop_ua")
         val CUSTOM_MOBILE_UA = stringPreferencesKey("custom_mobile_ua")
         val CUSTOM_UA_HISTORY_JSON = stringPreferencesKey("custom_ua_history_json")
@@ -84,6 +86,7 @@ class BlockifyPreferences(private val context: Context) {
             spotifyEnabled = prefs[Keys.SPOTIFY_ENABLED] ?: true,
             desktopMode = prefs[Keys.DESKTOP_MODE] ?: true,
             autoOrientationMode = prefs[Keys.AUTO_ORIENTATION_MODE] ?: true,
+            reloadOnOrientationChange = prefs[Keys.RELOAD_ON_ORIENTATION_CHANGE] ?: true,
             customDesktopUa = prefs[Keys.CUSTOM_DESKTOP_UA] ?: "",
             customMobileUa = prefs[Keys.CUSTOM_MOBILE_UA] ?: "",
             customUaHistory = decodeUaHistory(prefs[Keys.CUSTOM_UA_HISTORY_JSON]),
@@ -134,6 +137,10 @@ class BlockifyPreferences(private val context: Context) {
 
     suspend fun setAutoOrientationMode(enabled: Boolean) {
         context.blockifyDataStore.edit { it[Keys.AUTO_ORIENTATION_MODE] = enabled }
+    }
+
+    suspend fun setReloadOnOrientationChange(enabled: Boolean) {
+        context.blockifyDataStore.edit { it[Keys.RELOAD_ON_ORIENTATION_CHANGE] = enabled }
     }
 
     suspend fun setCustomUserAgents(desktopUa: String, mobileUa: String) {
@@ -188,6 +195,14 @@ class BlockifyPreferences(private val context: Context) {
 
     suspend fun setShowShieldOrb(visible: Boolean) {
         context.blockifyDataStore.edit { it[Keys.SHOW_SHIELD_ORB] = visible }
+    }
+
+    suspend fun toggleShowShieldOrb(): Boolean {
+        val updated = context.blockifyDataStore.edit { prefs ->
+            val current = prefs[Keys.SHOW_SHIELD_ORB] ?: true
+            prefs[Keys.SHOW_SHIELD_ORB] = !current
+        }
+        return updated[Keys.SHOW_SHIELD_ORB] ?: true
     }
 
     suspend fun setActiveCloakId(cloakId: String) {

@@ -11,26 +11,26 @@ import com.example.blockify.R
 import com.example.blockify.data.BlockifyPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Android Quick Settings Tile ("Blockify") in the notification panel.
- * Tapping toggles visibility of the top-right floating Blockify shield icon inside the app.
+ * Tapping toggles visibility of the top-right floating shield icon inside the app.
  */
 class BlockifyShieldTileService : TileService() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     override fun onStartListening() {
         super.onStartListening()
-        scope.launch {
+        val ctx = applicationContext
+        tileIoScope.launch {
             try {
-                val prefs = BlockifyPreferences(applicationContext)
-                val visible = prefs.settingsFlow.first().showShieldOrb
+                val visible = BlockifyPreferences(ctx).settingsFlow.first().showShieldOrb
                 withContext(Dispatchers.Main) { updateTileUi(visible) }
             } catch (_: Exception) {
                 // Ignore transient DataStore/tile errors
@@ -40,13 +40,21 @@ class BlockifyShieldTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        scope.launch {
+        val ctx = applicationContext
+        tileIoScope.launch {
             try {
-                val prefs = BlockifyPreferences(applicationContext)
-                val current = prefs.settingsFlow.first().showShieldOrb
-                val next = !current
-                prefs.setShowShieldOrb(next)
-                withContext(Dispatchers.Main) { updateTileUi(next) }
+                // Atomic flip on a process-wide scope so TileService.onDestroy() can never cancel the write.
+                val next = withContext(NonCancellable) {
+                    BlockifyPreferences(ctx).toggleShowShieldOrb()
+                }
+                _orbVisibilityChanges.tryEmit(next)
+                withContext(Dispatchers.Main) {
+                    if (qsTile != null) {
+                        updateTileUi(next)
+                    } else {
+                        requestTileSync(ctx)
+                    }
+                }
             } catch (_: Exception) {
                 // Ignore transient DataStore/tile errors
             }
@@ -56,6 +64,7 @@ class BlockifyShieldTileService : TileService() {
     private fun updateTileUi(isVisible: Boolean) {
         try {
             val tile = qsTile ?: return
+            tile.icon = Icon.createWithResource(this, R.drawable.ic_stat_blockify)
             tile.label = getString(R.string.qs_tile_label)
             tile.state = if (isVisible) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -71,12 +80,24 @@ class BlockifyShieldTileService : TileService() {
         }
     }
 
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
-
     companion object {
+        private val tileIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private val _orbVisibilityChanges = MutableSharedFlow<Boolean>(
+            replay = 0,
+            extraBufferCapacity = 8
+        )
+        val orbVisibilityChanges = _orbVisibilityChanges.asSharedFlow()
+
+        fun requestTileSync(context: Context) {
+            try {
+                val component = ComponentName(context, BlockifyShieldTileService::class.java)
+                requestListeningState(context.applicationContext, component)
+            } catch (_: Exception) {
+                // Safe guard if system UI does not accept listening requests
+            }
+        }
+
         fun requestAddTile(context: Context, onResult: (String) -> Unit) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 try {
