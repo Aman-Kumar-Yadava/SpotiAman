@@ -6,14 +6,16 @@
     android:background="@drawable/bg_widget_card"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="10dp">
+    android:paddingStart="10dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="8dp">
 
     <ImageView
         android:id="@+id/widget_art"
         android:layout_width="42dp"
         android:layout_height="42dp"
-        android:background="@drawable/bg_widget_art"
-        android:contentDescription="Song cover art"
+        android:contentDescription="@string/widget_now_playing_name"
         android:scaleType="centerCrop"
         android:src="@drawable/ic_cover_placeholder" />
 
@@ -21,7 +23,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="10dp"
-        android:layout_marginEnd="6dp"
+        android:layout_marginEnd="8dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -30,42 +32,44 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="Spotify Web"
+            android:text="@string/widget_not_playing"
             android:textColor="#FFFFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="13.5sp" />
 
         <TextView
             android:id="@+id/widget_artist"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
+            android:fontFamily="sans-serif"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="@string/widget_not_playing"
-            android:textColor="#FFAAB6BE"
-            android:textSize="11sp" />
+            android:text="@string/widget_open_spotify"
+            android:textColor="#B3FFFFFF"
+            android:textSize="11.5sp" />
     </LinearLayout>
 
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_btn_play_pause"
         android:layout_width="36dp"
         android:layout_height="36dp"
         android:background="@drawable/bg_widget_play_btn"
-        android:contentDescription="Play or Pause"
+        android:contentDescription="Play or pause"
         android:padding="8dp"
-        android:scaleType="fitCenter"
+        android:scaleType="centerInside"
         android:src="@drawable/ic_widget_play" />
 
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_btn_next"
         android:layout_width="32dp"
         android:layout_height="32dp"
-        android:layout_marginStart="4dp"
-        android:background="@android:color/transparent"
+        android:layout_marginStart="2dp"
         android:contentDescription="Next track"
-        android:padding="6dp"
-        android:scaleType="fitCenter"
+        android:padding="5dp"
+        android:scaleType="centerInside"
         android:src="@drawable/ic_widget_next" />
-
 </LinearLayout>

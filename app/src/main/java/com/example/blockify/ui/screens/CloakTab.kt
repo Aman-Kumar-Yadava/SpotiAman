@@ -211,8 +211,8 @@ fun CloakTabContent(
                 TextButton(
                     onClick = {
                         onRestoreDefaultCloak()
-                        restartPromptTitle = "Restore Blockify?"
-                        restartPromptBody = "Restart the app now to restore the default Blockify icon and name."
+                        restartPromptTitle = "Restore SpotiAman?"
+                        restartPromptBody = "Restart the app now to restore the default SpotiAman icon and name."
                     },
                     modifier = Modifier.testTag("cloak_restore_default_button")
                 ) {
@@ -326,7 +326,7 @@ fun CloakTabContent(
                             .clickable {
                                 onStageCloakAlias(alias)
                                 restartPromptTitle = "Restart to Apply \"${alias.label}\"?"
-                                restartPromptBody = "Your app icon and name will switch to ${alias.label} when Blockify restarts."
+                                restartPromptBody = "Your app icon and name will switch to ${alias.label} when SpotiAman restarts."
                             }
                             .testTag("cloak_alias_${alias.id}"),
                         shape = RoundedCornerShape(14.dp),
@@ -387,6 +387,9 @@ fun CloakTabContent(
                             )
                         }
                     }
+                }
+                repeat(3 - rowAliases.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

@@ -4,6 +4,8 @@
     android:initialLayout="@layout/widget_ad_shield_stats"
     android:minWidth="120dp"
     android:minHeight="120dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="52dp"
     android:previewLayout="@layout/widget_ad_shield_stats"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"

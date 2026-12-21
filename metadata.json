@@ -1,6 +1,6 @@
 {
-  "name": "Blockify",
-  "description": "Spotify Web player for Android with integrated Blockify ad-blocking, ad-break auto-mute, and filter ruleset controls.",
+  "name": "SpotiAman",
+  "description": "SpotiAman Spotify Web player for Android with native media controls, customizable widgets, and ad protection.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

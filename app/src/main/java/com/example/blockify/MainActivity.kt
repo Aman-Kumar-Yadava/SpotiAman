@@ -1,5 +1,7 @@
 package com.example.blockify
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,6 +26,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         viewModel.applyPendingCloakOnStart(this)
+        handleIncomingIntent(intent)
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             BlockifyTheme(themeId = uiState.selectedTheme) {
@@ -31,4 +34,51 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val resolved = parseSpotifyDeepLink(intent.data) ?: return
+        viewModel.queueDeepLinkUrl(resolved)
+    }
+
+    companion object {
+        fun parseSpotifyDeepLink(uri: Uri?): String? {
+            if (uri == null) return null
+            val scheme = uri.scheme?.lowercase() ?: return null
+            if (scheme == "http" || scheme == "https") {
+                val host = uri.host?.lowercase() ?: return null
+                return when (host) {
+                    "open.spotify.com", "www.open.spotify.com", "play.spotify.com", "spotify.link" ->
+                        uri.toString().replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
+                    else -> null
+                }
+            }
+            if (scheme == "spotify") {
+                val raw = uri.toString().removePrefix("spotify:").trimStart('/')
+                if (raw.isBlank()) return "https://open.spotify.com/"
+                val segments = raw.split(':').filter { it.isNotBlank() }
+                return when {
+                    segments.size >= 4 && segments[0].equals("user", ignoreCase = true) &&
+                        segments[2].equals("playlist", ignoreCase = true) ->
+                        "https://open.spotify.com/playlist/${segments[3]}"
+                    segments.size >= 2 -> {
+                        val type = segments[0].lowercase()
+                        val id = segments[1]
+                        val allowed = setOf("track", "album", "playlist", "artist", "show", "episode", "search", "collection")
+                        if (type in allowed) "https://open.spotify.com/$type/$id"
+                        else "https://open.spotify.com/"
+                    }
+                    else -> "https://open.spotify.com/"
+                }
+            }
+            return null
+        }
+    }
 }
+

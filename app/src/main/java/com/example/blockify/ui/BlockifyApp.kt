@@ -81,11 +81,34 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
     // Runtime POST_NOTIFICATIONS request on Android 13+ for the Notification Media Player
     val notificationPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-        onResult = { /* Graceful: notification shows if granted */ }
+        onResult = { granted ->
+            if (granted) {
+                com.example.blockify.media.BlockifyMediaService.sync(context)
+            }
+        }
     )
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                com.example.blockify.media.BlockifyMediaService.sync(context)
+            } else {
+                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            com.example.blockify.media.BlockifyMediaService.sync(context)
+        }
+    }
+
+    val pendingDeepLink by viewModel.pendingDeepLinkUrl.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingDeepLink) {
+        val url = pendingDeepLink ?: return@LaunchedEffect
+        if (controller.webView != null) {
+            viewModel.consumeDeepLinkUrl()
+            controller.loadUrl(url)
         }
     }
 

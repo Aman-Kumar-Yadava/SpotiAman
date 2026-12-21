@@ -43,9 +43,24 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(BlockifyUiState())
     val uiState: StateFlow<BlockifyUiState> = _uiState.asStateFlow()
 
+    private val _pendingDeepLinkUrl = MutableStateFlow<String?>(null)
+    val pendingDeepLinkUrl: StateFlow<String?> = _pendingDeepLinkUrl.asStateFlow()
+
     private val eventIdGen = AtomicLong(1L)
     private var persistCountersJob: Job? = null
     private var toastClearJob: Job? = null
+
+    fun queueDeepLinkUrl(url: String) {
+        if (url.isNotBlank()) {
+            _pendingDeepLinkUrl.value = url
+        }
+    }
+
+    fun consumeDeepLinkUrl(): String? {
+        val url = _pendingDeepLinkUrl.value
+        _pendingDeepLinkUrl.value = null
+        return url
+    }
 
     init {
         viewModelScope.launch {

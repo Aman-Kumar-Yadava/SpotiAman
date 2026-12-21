@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Blockify</string>
+    <string name="app_name">SpotiAman</string>
     <string name="blockify_version">v1.9.9.2</string>
     <string name="blockify_extension_id">nfmlkliedggdodlbgghmmchhgckjoaml</string>
     <string name="block_ads_on">Block ads on:</string>
@@ -56,20 +56,20 @@
     <string name="google_login_desc">Signs in with Google right in this tab — stays logged in</string>
     <string name="google_login_button">Sign In</string>
     <string name="tab_widgets">Widgets</string>
-    <string name="notification_channel_name">Media Player</string>
-    <string name="notification_channel_desc">Now playing controls and Blockify ad-mute status</string>
-    <string name="widget_mini_player_name">Blockify Mini Player</string>
-    <string name="widget_music_bar_name">Blockify Music Bar</string>
-    <string name="widget_now_playing_name">Blockify Now Playing</string>
-    <string name="widget_ad_shield_name">Blockify Ad Shield</string>
-    <string name="widget_control_pill_name">Blockify Control Pill</string>
-    <string name="widget_mini_desc">Compact 2x1 play and skip control bar</string>
-    <string name="widget_bar_desc">Sleek 4x1 music bar with album art and shield</string>
-    <string name="widget_card_desc">Deluxe 4x2 now playing card with progress bar</string>
-    <string name="widget_shield_desc">2x2 live ad-blocking stats and mute guardian</string>
-    <string name="widget_pill_desc">Floating 3x1 capsule playback controller</string>
-    <string name="widget_not_playing">Ready to play</string>
-    <string name="widget_open_spotify">Open Spotify Web</string>
+    <string name="notification_channel_name">Now Playing</string>
+    <string name="notification_channel_desc">Playback controls and current song info</string>
+    <string name="widget_mini_player_name">Mini Player</string>
+    <string name="widget_music_bar_name">Music Bar</string>
+    <string name="widget_now_playing_name">Now Playing</string>
+    <string name="widget_ad_shield_name">Album Tile</string>
+    <string name="widget_control_pill_name">Control Pill</string>
+    <string name="widget_mini_desc">Compact 2×1 player with cover art and controls</string>
+    <string name="widget_bar_desc">Sleek 4×1 playback bar with cover art</string>
+    <string name="widget_card_desc">Full 4×2 now playing card with progress bar</string>
+    <string name="widget_shield_desc">2×2 square album art player tile</string>
+    <string name="widget_pill_desc">Capsule 3×1 remote with cover art</string>
+    <string name="widget_not_playing">Nothing playing</string>
+    <string name="widget_open_spotify">Open Spotify</string>
     <string name="cd_floating_shield">Open Blockify controls and player menu</string>
     <string name="qs_tile_label">Blockify</string>
     <string name="qs_tile_shown">Shield shown</string>
@@ -80,6 +80,7 @@
     <string name="cloak_clock">Clock</string>
     <string name="cloak_files">Files</string>
     <string name="cloak_weather">Weather</string>
+    <string name="cloak_spotify">Spotify</string>
     <string name="drm_unavailable_title">Widevine DRM unavailable</string>
     <string name="drm_unavailable_body">This device or emulator lacks Widevine DRM, so protected Spotify Web audio cannot play here.</string>
     <string name="cd_dismiss_drm_notice">Dismiss DRM notice</string>

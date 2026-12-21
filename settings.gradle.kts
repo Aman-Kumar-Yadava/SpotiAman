@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Blockify"
+rootProject.name = "SpotiAman"
 include(":app")

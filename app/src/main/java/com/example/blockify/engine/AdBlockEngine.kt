@@ -713,32 +713,30 @@ class AdBlockEngine(private val context: Context) {
 
     companion object {
         const val DESKTOP_CHROME_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"
 
-        // Matches Chrome for Android "Desktop site" UA so Spotify Web plays in portrait without "Not supported"
         const val MOBILE_SPOTIFY_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"
 
-        // Frozen Chrome reduced mobile UA (all modern Android versions send "Android 10; K")
         const val OAUTH_CLEAN_UA =
-            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"
 
         val UA_PRESETS = listOf(
-            UaPreset("Chrome Windows (Desktop)", DESKTOP_CHROME_UA, true),
-            UaPreset("Chrome Linux (Portrait)", MOBILE_SPOTIFY_UA, false),
+            UaPreset("Android Chrome 159 (Default)", DESKTOP_CHROME_UA, false),
+            UaPreset("Android Chrome 159 (Desktop)", DESKTOP_CHROME_UA, true),
             UaPreset(
-                "Chrome macOS (Desktop)",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+                "Chrome Windows (Desktop)",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
                 true
             ),
             UaPreset(
-                "ChromeOS (Portrait)",
-                "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+                "Chrome Linux (Portrait)",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
                 false
             ),
             UaPreset(
-                "Edge Windows (Desktop)",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 Edg/138.0.0.0",
+                "Chrome macOS (Desktop)",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
                 true
             )
         )

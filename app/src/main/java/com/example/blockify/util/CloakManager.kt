@@ -30,10 +30,16 @@ enum class CloakAlias(
 ) {
     BLOCKIFY(
         id = "blockify",
-        label = "Blockify",
+        label = "SpotiAman",
         aliasClassName = "com.example.blockify.BlockifyAlias",
         // Use raster PNG for Compose painterResource (mipmap/ic_launcher is adaptive-icon XML on API 26+)
         previewIconRes = R.drawable.blockify_logo_mark
+    ),
+    SPOTIFY(
+        id = "spotify",
+        label = "Spotify",
+        aliasClassName = "com.example.blockify.SpotifyAlias",
+        previewIconRes = R.drawable.ic_cloak_spotify
     ),
     CALCULATOR(
         id = "calculator",

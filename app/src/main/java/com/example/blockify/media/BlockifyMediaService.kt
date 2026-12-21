@@ -8,7 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -17,14 +17,13 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 import com.example.blockify.MainActivity
 import com.example.blockify.R
-import com.example.blockify.data.AppThemeId
 import com.example.blockify.widgets.BlockifyWidgetUpdater
 import com.example.blockify.widgets.WidgetActionReceiver
 
 /**
- * Premium foreground Media Notification Player backed by native MediaSession & MediaStyle.
- * Shows the live SONG COVER IMAGE only (never the app icon), track title, artist,
- * active theme accent, Blockify shield/mute status, seek bar, and live Prev/Play-Pause/Next controls.
+ * Native Android MediaStyle foreground Notification Player backed by MediaSession.
+ * Displays strictly song information: cover art (never app icon), title, artist,
+ * live seek bar, and crisp white playback controls.
  */
 class BlockifyMediaService : Service() {
 
@@ -36,7 +35,7 @@ class BlockifyMediaService : Service() {
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         createChannel()
 
-        mediaSession = MediaSession(this, "BlockifyMediaSession").apply {
+        mediaSession = MediaSession(this, "SpotiAmanMediaSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = PlaybackBus.dispatch(MediaCommand.PlayPause)
                 override fun onPause() = PlaybackBus.dispatch(MediaCommand.PlayPause)
@@ -97,11 +96,10 @@ class BlockifyMediaService : Service() {
 
         val metaBuilder = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, snapshot.title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, buildArtistSubtext(snapshot))
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Spotify Web")
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, snapshot.artist)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, snapshot.durationMs)
 
-        // Only supply the real song cover bitmap — never fall back to the app icon!
+        // Only supply real song cover artwork — never fall back to the app icon
         snapshot.artworkBitmap?.takeIf { !it.isRecycled }?.let { art ->
             metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
             metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art)
@@ -109,22 +107,7 @@ class BlockifyMediaService : Service() {
         mediaSession.setMetadata(metaBuilder.build())
     }
 
-    private fun buildArtistSubtext(snapshot: NowPlayingSnapshot): String {
-        return when {
-            snapshot.isAdMuted -> "Ad muted"
-            snapshot.blockedCount > 0 -> "${snapshot.artist} • ${snapshot.blockedCount} blocked"
-            else -> snapshot.artist
-        }
-    }
-
     private fun buildNotification(snapshot: NowPlayingSnapshot): Notification {
-        val theme = AppThemeId.fromId(snapshot.themeId)
-        val accentColor = try {
-            Color.parseColor(theme.accentHex)
-        } catch (_: Exception) {
-            0xFFA8F5C8.toInt()
-        }
-
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -139,24 +122,41 @@ class BlockifyMediaService : Service() {
         val playPausePending = actionPendingIntent(WidgetActionReceiver.ACTION_PLAY_PAUSE, 102)
         val nextPending = actionPendingIntent(WidgetActionReceiver.ACTION_NEXT, 103)
 
-        val playPauseIcon = if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+        val playPauseIconRes = if (snapshot.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
         val playPauseLabel = if (snapshot.isPlaying) "Pause" else "Play"
 
+        val prevAction = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_widget_prev),
+            "Previous",
+            prevPending
+        ).build()
+
+        val playPauseAction = Notification.Action.Builder(
+            Icon.createWithResource(this, playPauseIconRes),
+            playPauseLabel,
+            playPausePending
+        ).build()
+
+        val nextAction = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_widget_next),
+            "Next",
+            nextPending
+        ).build()
+
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_blockify)
+            .setSmallIcon(R.drawable.ic_notif_music)
             .setContentTitle(snapshot.title)
-            .setContentText(buildArtistSubtext(snapshot))
-            .setSubText(if (snapshot.isShieldActive) "Ad-Free" else "Paused")
-            .setColor(accentColor)
+            .setContentText(snapshot.artist)
+            .setColor(snapshot.dominantDarkColor)
             .setColorized(true)
             .setContentIntent(openPending)
             .setOngoing(snapshot.isPlaying)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(R.drawable.ic_widget_prev, "Previous", prevPending).build())
-            .addAction(Notification.Action.Builder(playPauseIcon, playPauseLabel, playPausePending).build())
-            .addAction(Notification.Action.Builder(R.drawable.ic_widget_next, "Next", nextPending).build())
+            .addAction(prevAction)
+            .addAction(playPauseAction)
+            .addAction(nextAction)
             .setStyle(
                 Notification.MediaStyle()
                     .setMediaSession(mediaSession.sessionToken)

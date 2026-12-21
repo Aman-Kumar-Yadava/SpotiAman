@@ -892,7 +892,7 @@ private fun UserAgentEditorDialog(
                 )
 
                 Text(
-                    text = "Portrait Mode (Chrome Desktop-Site)",
+                    text = "Mobile / Portrait Mode",
                     style = MaterialTheme.typography.labelLarge,
                     color = palette.secondary
                 )

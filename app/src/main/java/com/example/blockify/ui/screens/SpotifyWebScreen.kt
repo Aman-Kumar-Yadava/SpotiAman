@@ -608,7 +608,8 @@ fun SpotifyWebScreen(
                     }
 
                     controller.webView = this
-                    loadUrl(BlockifyUiState.DEFAULT_SPOTIFY_URL)
+                    val initialUrl = currentViewModel.consumeDeepLinkUrl() ?: BlockifyUiState.DEFAULT_SPOTIFY_URL
+                    loadUrl(initialUrl)
                 }
             }
         )
