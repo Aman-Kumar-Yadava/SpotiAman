@@ -28,9 +28,14 @@ object ChromeLoginHelper {
         "https://spotify.com"
     )
 
+    private val VALID_COOKIE_NAME = Regex("""^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$""")
+
     fun openExternalUrl(context: Context, url: String) {
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val parsed = Uri.parse(url.trim())
+            val scheme = parsed.scheme?.lowercase()
+            if (scheme != "https" && scheme != "http") return
+            val intent = Intent(Intent.ACTION_VIEW, parsed).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
             context.startActivity(intent)
@@ -206,19 +211,32 @@ object ChromeLoginHelper {
             val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
 
-            pairs.forEach { (name, value) ->
+            var skippedInvalid = 0
+            val importedNames = mutableSetOf<String>()
+            pairs.forEach { (rawName, rawValue) ->
+                val name = rawName.trim()
+                val value = rawValue.replace("\r", "").replace("\n", "").replace(";", "").trim()
+                if (!VALID_COOKIE_NAME.matches(name) || value.isEmpty()) {
+                    skippedInvalid++
+                    return@forEach
+                }
                 val httpOnly = if (name == "sp_dc" || name == "sp_key") "; HttpOnly" else ""
                 val header = "$name=$value; Domain=.spotify.com; Path=/; Secure$httpOnly; SameSite=Lax"
                 SPOTIFY_COOKIE_URLS.forEach { target ->
                     cookieManager.setCookie(target, header)
                 }
+                importedNames.add(name)
             }
             cookieManager.flush()
+            val importedCount = importedNames.size
+            if (importedCount <= 0) {
+                return false to "No valid cookies passed safety validation"
+            }
 
-            if (pairs.containsKey("sp_dc")) {
-                true to "Spotify session imported (${pairs.size} cookie${if (pairs.size == 1) "" else "s"}) — reloading"
+            if (importedNames.contains("sp_dc")) {
+                true to "Spotify session imported ($importedCount cookie${if (importedCount == 1) "" else "s"}) — reloading"
             } else {
-                true to "Imported ${pairs.size} cookie(s), note: sp_dc was not found"
+                true to "Imported $importedCount cookie(s), note: sp_dc was not found"
             }
         } catch (_: Exception) {
             false to "WebView cookie storage is unavailable on this device"

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SpotiAman</string>
-    <string name="blockify_version">v1.9.9.2</string>
+    <string name="blockify_version">v1.0.0</string>
     <string name="blockify_extension_id">nfmlkliedggdodlbgghmmchhgckjoaml</string>
     <string name="block_ads_on">Block ads on:</string>
     <string name="all_websites">All Websites</string>

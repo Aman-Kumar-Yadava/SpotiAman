@@ -4,13 +4,13 @@
 
 **An ad-protected, native Android Spotify Web player with adaptive widgets, background media controls, custom themes, userscripts, cookie manager, and launcher cloaking.**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.9.2-1DB954?style=for-the-badge)](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases)
+[![Version](https://img.shields.io/badge/Version-v1.0.0-1DB954?style=for-the-badge)](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases)
 [![Platform](https://img.shields.io/badge/Platform-Android%208.0--16%20(API%2026--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 [![Package](https://img.shields.io/badge/Package-aman.spotify.noads-111318?style=for-the-badge)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 [![GitHub](https://img.shields.io/badge/Repo-Aman--Kumar--Yadava%2FSpotiAman-181717?style=for-the-badge&logo=github)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 
-[Download Latest Release](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases) • [Report an Issue](https://github.com/Aman-Kumar-Yadava/SpotiAman/issues) • [Screenshots Checklist](#-screenshots-guide--checklist)
+[Download Latest Release](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases) • [Report an Issue](https://github.com/Aman-Kumar-Yadava/SpotiAman/issues)
 
 </div>
 
@@ -59,10 +59,11 @@
 11. [App Cloak (7 Built-In Launcher Disguises)](#11-app-cloak-7-built-in-launcher-disguises)
 12. [Permissions, Privacy & Security](#12-permissions-privacy--security)
 13. [Architecture & Project Structure](#13-architecture--project-structure)
-14. [Installation & Build from Source](#14-installation--build-from-source)
-15. [Screenshots Guide & Checklist](#15-screenshots-guide--checklist)
-16. [Troubleshooting & Tips](#16-troubleshooting--tips)
-17. [Credits, Contact, Updates & Disclaimer](#17-credits-contact-updates--disclaimer)
+14. [Installation, Obtainium & Build from Source](#14-installation-obtainium--build-from-source)
+15. [Known Limitations & Troubleshooting](#15-known-limitations--troubleshooting)
+16. [Contributing & Issue Reporting](#16-contributing--issue-reporting)
+17. [Third-Party Acknowledgements & License](#17-third-party-acknowledgements--license)
+18. [Credits, Contact, Updates & Disclaimer](#18-credits-contact-updates--disclaimer)
 
 ---
 
@@ -76,7 +77,7 @@ Because Android WebView cannot install Chrome Web Store (`.crx`) extensions dire
 | :--- | :--- |
 | **App Name** | SpotiAman |
 | **Package ID** | `aman.spotify.noads` |
-| **Version** | `v1.9.9.2` (`versionCode = 1992`) |
+| **Version** | `v1.0.0` (`versionCode = 1`) |
 | **Android Support** | Android 8.0 Oreo (API 26) through Android 16 (API 36) |
 | **UI Stack** | Kotlin, Jetpack Compose, Material 3, Java 21 |
 | **Default Engine URL** | `https://open.spotify.com/` |
@@ -102,8 +103,6 @@ SpotiAman delivers a clean, distraction-free player experience that behaves like
   <br />
   <sub><em>Full-screen Spotify Web player with the top ad-shield counter (3 blocked), mini-player bar, and zero browser chrome.</em></sub>
 </p>
-
-<!-- Optional extra capture: ![Pull-to-Refresh](docs/screenshots/01b-pull-to-refresh.jpg) -->
 
 ---
 
@@ -154,8 +153,6 @@ Track protection performance directly inside the **Ad Blocking & Rules** sub-men
 - **Recent Blocked Activity** log showing blocked host, page host, rule reason, and ad-mute events
 - One-tap **Reset blocked counters** action (also available in **About**)
 
-<!-- Optional capture: ![Ad Blocking & Rules Sub-Menu](docs/screenshots/12-ad-blocking-rules.jpg) -->
-
 ---
 
 ## 4. Universal Background Media Controls & Notification Player
@@ -169,8 +166,6 @@ SpotiAman includes a full background media service (`BlockifyMediaService.kt`) d
 - Displays **strictly song-related information** (track title, artist, album art, playback progress)—never ad counters or "ad-free" promotional text.
 - Explicit **Play**, **Pause**, **Next**, and **Previous** notification actions that respond immediately even when the activity is backgrounded or the screen is off.
 
-<!-- Optional capture: ![MediaStyle Notification Player](docs/screenshots/13-notification-player.jpg) -->
-
 ### 4.2 System Media Controller, Lockscreen & Bluetooth Keys
 
 - Integrates cleanly with Android's **Universal System Media Controller**, lockscreen player, Quick Settings media card, and wired/Bluetooth headset buttons (`Intent.ACTION_MEDIA_BUTTON`).
@@ -178,8 +173,6 @@ SpotiAman includes a full background media service (`BlockifyMediaService.kt`) d
 - Supports explicit actions: `Play`, `Pause`, `Stop`, `Next`, `Previous`, `SeekTo`, `FastForward`, and `Rewind`.
 - Sets music-appropriate `AudioAttributes` (`USAGE_MEDIA`, `CONTENT_TYPE_MUSIC`).
 - Acquires a scoped **`PARTIAL_WAKE_LOCK`** (`SpotiAman:PlaybackWakeLock`) during active playback and releases it automatically when paused or destroyed to keep audio alive with minimal battery impact.
-
-<!-- Optional capture: ![System Media Controller & Lockscreen Player](docs/screenshots/14-system-media-controls.jpg) -->
 
 ### 4.3 Document-Start MediaSession Hook & Multi-Layer Fallbacks
 
@@ -205,8 +198,6 @@ All 5 home screen widgets adapt smoothly when resized on Android 12+ (via respon
 | **Now Playing** | `4×2` | Deluxe full card with album art, title, artist, animated wave ribbon, rounded progress bar, and full controls |
 | **Album Tile** | `2×2` | Square album-art-focused player tile with overlay controls |
 | **Control Pill** | `3×1` | Capsule-shaped remote control pill with cover art and quick transport buttons |
-
-<!-- Optional capture: ![Home Screen Widgets on Launcher](docs/screenshots/15-home-screen-widgets.jpg) -->
 
 ### 5.2 High-FPS Zero-IPC Wave Animations
 
@@ -300,8 +291,6 @@ Select from **4 crafted dark-first themes** under **Appearance**. Changing a the
 Also included in **Appearance**:
 - **Elegant mobile Spotify UI:** Harmonizes Spotify Web colors, typography, and mobile spacing so the web player feels right at home on handheld screens.
 
-<!-- Optional capture: ![Appearance Tab and Themes](docs/screenshots/16-appearance-themes.jpg) -->
-
 ---
 
 ## 8. Browser Mode, Orientation & 2026 DRM User-Agents
@@ -345,8 +334,6 @@ Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome
 ### 8.3 Custom User-Agent History
 
 Every custom Desktop or Mobile User-Agent you save is recorded in a persistent **Custom User-Agent History** list with timestamps, allowing you to quickly re-apply, delete individual entries, or clear the full history. Built-in validation also warns you if a custom string contains `; wv` (which Spotify Web rejects).
-
-<!-- Optional capture: ![2026 DRM User-Agent Editor and History](docs/screenshots/17-user-agent-dialog.jpg) -->
 
 ---
 
@@ -445,10 +432,13 @@ SpotiAman strictly follows **least-privilege** Android permissions—zero storag
 
 ### Security & Privacy Commitments
 - **No Telemetry:** Desktop extension Sentry, PostHog, and remote `switches190.json` calls are completely stripped.
-- **HTTPS Only:** `android:usesCleartextTraffic="false"` enforced in `AndroidManifest.xml`.
+- **HTTPS Only:** `android:usesCleartextTraffic="false"` plus explicit `network_security_config.xml` trusting system certificate authorities only.
+- **No Session Backups:** `android:allowBackup="false"` with explicit `backup_rules.xml` and `data_extraction_rules.xml` exclusions so Spotify cookies never leave the device in cloud backups or transfers.
+- **Input Validation:** Imported cookies are sanitized against RFC 6265 token rules (stripping CR/LF/`;`), external links are restricted to `http`/`https`, and `spotify:` deep-link IDs are validated strictly.
 - **Zero-Permission File Imports:** Uses Android SAF (`OpenDocument`) for userscript imports instead of broad storage access.
-- **Origin-Restricted Messaging:** WebView JavaScript bridges use safe, origin-restricted listeners.
+- **Origin-Restricted Messaging:** WebView JavaScript bridges use safe, origin-restricted listeners (`https://open.spotify.com`).
 - **Masked Cookie Display:** Sensitive session cookies (`sp_dc`, `sp_key`, `sp_t`, `__Host-sp_csrf`) are masked by default.
+- See [`SECURITY.md`](SECURITY.md) to report vulnerabilities privately.
 
 ---
 
@@ -500,16 +490,27 @@ app/src/main/java/com/example/blockify/
 
 ---
 
-## 14. Installation & Build from Source
+## 14. Installation, Obtainium & Build from Source
 
-### Option A: Install Prebuilt APK
+### Option A: Install via GitHub Releases
 1. Visit the [**Releases page**](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases).
-2. Download the latest `app-release.apk`.
-3. Install on Android 8.0+ (enable *Install unknown apps* if prompted).
-4. Open **SpotiAman**, grant notification permission (for the media player), and sign in to Spotify.
-5. *(Optional)* Set SpotiAman as the default handler for Spotify links in Android **Settings → Apps → SpotiAman → Open by default**.
+2. Download `SpotiAman-v1.0.0.apk` and `SpotiAman-v1.0.0.apk.sha256`.
+3. *(Recommended)* Verify integrity:
+   ```bash
+   sha256sum -c SpotiAman-v1.0.0.apk.sha256
+   ```
+4. Install on Android 8.0+ (enable *Install unknown apps* if prompted).
+5. Open **SpotiAman**, grant notification permission (for the media player), and sign in to Spotify.
+6. *(Optional)* Set SpotiAman as the default handler for Spotify links in Android **Settings → Apps → SpotiAman → Open by default**.
 
-### Option B: Build from Source
+### Option B: Automatic Updates via Obtainium
+1. Open [Obtainium](https://github.com/ImranR98/Obtainium) → **Add App**.
+2. Paste `https://github.com/Aman-Kumar-Yadava/SpotiAman`.
+3. *(Optional)* Set APK Regex Filter to `^SpotiAman-v[0-9.]+\.apk$`.
+
+See [`RELEASE_AND_DISTRIBUTION.md`](RELEASE_AND_DISTRIBUTION.md) for signing, release publishing, and upgrade details.
+
+### Option C: Build from Source
 **Prerequisites:** JDK 21, Android SDK (API 36), Gradle Wrapper (`./gradlew` included).
 
 ```bash
@@ -526,35 +527,14 @@ cd SpotiAman
 
 ---
 
-## 15. Screenshots Guide & Checklist
+## 15. Known Limitations & Troubleshooting
 
-Eleven device screenshots are already organized, renamed, and embedded throughout this `README.md`. Any optional extra captures you add later can be placed in `docs/screenshots/` and uncommented in their matching sections (see [`docs/screenshots/README.md`](docs/screenshots/README.md)).
+### Known Limitations
+- **Widevine DRM Required:** Spotify Web requires Widevine L1/L3 DRM for protected audio playback; some bare emulators and rooted ROMs lack Widevine libraries.
+- **External Service Dependency:** SpotiAman relies on **Spotify Web** (`open.spotify.com`), a proprietary service; upstream layout or API changes may require selector or rule updates.
+- **Distribution Status:** Not yet listed on **F-Droid** or **IzzyOnDroid** pending formal license application and third-party asset/rule clearance (see [`FDROID_COMPATIBILITY.md`](FDROID_COMPATIBILITY.md) and [`IZZYONDROID_SUBMISSION.md`](IZZYONDROID_SUBMISSION.md)).
 
-| # | Status | Filename | What It Shows | README Section |
-| :---: | :---: | :--- | :--- | :--- |
-| 01 | ✅ Added | `docs/screenshots/01-player-fullscreen.jpg` | Full-screen Spotify Web player with ad-shield badge & mini player | [Overview](#1-overview--highlights) / [Player](#2-in-app-spotify-web-player--seamless-caching) |
-| 02 | ✅ Added | `docs/screenshots/02-home-tab.jpg` | Control Sheet **Home** tab (Quick Controls, QS Tile, Account badge) | [Control Sheet](#6-streamlined-6-tab-control-sheet--floating-shield-orb) |
-| 03 | ✅ Added | `docs/screenshots/03-add-quick-settings-tile.jpg` | System prompt to add the **Blockify** Quick Settings tile | [Quick Settings Tile](#61-floating-shield-orb--quick-settings-tile) |
-| 04 | ✅ Added | `docs/screenshots/04-quick-settings-panel.jpg` | Live **Blockify • Shield shown** tile in Android Quick Settings | [Quick Settings Tile](#61-floating-shield-orb--quick-settings-tile) |
-| 05 | ✅ Added | `docs/screenshots/05-browser-display-menu.jpg` | **Browser & Display** menu (auto-switch, reload, desktop, UAs) | [Browser Mode](#8-browser-mode-orientation--2026-drm-user-agents) |
-| 06 | ✅ Added | `docs/screenshots/06-widgets-music-bar-now-playing.jpg` | **Music Bar (4×1)** & **Now Playing (4×2)** previews | [Widgets Gallery](#53-album-art-adaptive-gradients--live-preview-gallery) |
-| 07 | ✅ Added | `docs/screenshots/07-widgets-album-tile-control-pill.jpg` | **Album Tile (2×2)** & **Control Pill (3×1)** previews | [Widgets Gallery](#53-album-art-adaptive-gradients--live-preview-gallery) |
-| 08 | ✅ Added | `docs/screenshots/08-cookie-manager-view.jpg` | **Spotify Cookies** manager (`View • Import • Export`, masked tokens) | [Cookie Manager](#9-account-smart-sign-in--spotify-cookie-manager) |
-| 09 | ✅ Added | `docs/screenshots/09-scripts-tab.jpg` | **Scripts** tab (`Userscripts & Custom CSS`, templates, import) | [Scripts Studio](#10-userscripts--custom-css-studio) |
-| 10 | ✅ Added | `docs/screenshots/10-cloak-tab.jpg` | **Cloak** tab with all 7 built-in disguises | [App Cloak](#11-app-cloak-7-built-in-launcher-disguises) |
-| 11 | ✅ Added | `docs/screenshots/11-about-tab.jpg` | **About** tab with credits, GitHub links, tips & privacy | [Credits](#17-credits-contact-updates--disclaimer) |
-| 12 | ⏳ Optional | `docs/screenshots/12-ad-blocking-rules.jpg` | Expanded **Ad Blocking & Rules → Filter Rulesets & Activity** | [Ad Blocking](#3-native-ad-blocking--protection-engine) |
-| 13 | ⏳ Optional | `docs/screenshots/13-notification-player.jpg` | Album-art-tinted **MediaStyle** notification player | [Notification Player](#41-notification-player-mediastyle) |
-| 14 | ⏳ Optional | `docs/screenshots/14-system-media-controls.jpg` | Lockscreen / Quick Settings universal media controller | [System Media Controls](#42-system-media-controller-lockscreen--bluetooth-keys) |
-| 15 | ⏳ Optional | `docs/screenshots/15-home-screen-widgets.jpg` | Resized live widgets placed on the Android home screen | [Home Screen Widgets](#5-five-adaptive-home-screen-widgets) |
-| 16 | ⏳ Optional | `docs/screenshots/16-appearance-themes.jpg` | **Appearance** tab comparing the 4 built-in themes | [Appearance](#7-appearance--four-built-in-themes) |
-| 17 | ⏳ Optional | `docs/screenshots/17-user-agent-dialog.jpg` | **2026 DRM User-Agent Editor** with presets & history | [User-Agents](#8-browser-mode-orientation--2026-drm-user-agents) |
-
----
-
-## 16. Troubleshooting & Tips
-
-- **Playback says Widevine DRM is unavailable:** Some bare emulators and rooted ROMs lack Widevine L1/L3 DRM libraries. Test playback on a Widevine-capable physical device or Google Play system image.
+### Troubleshooting
 - **Page redirects to Play Store instead of playing music:** Keep **Desktop Chrome mode** ON or pick a desktop preset in the **User-Agent Editor**.
 - **Notification or widgets don't appear:** Make sure notification permission (`POST_NOTIFICATIONS`) is granted on Android 13+ and battery optimization is not force-stopping background media services.
 - **Playback pauses or sounds stuck after an ad:** Tap **Reload** on the Quick Actions bar (or pull down to refresh), or toggle **Auto-mute ad breaks** off and back on.
@@ -563,7 +543,23 @@ Eleven device screenshots are already organized, renamed, and embedded throughou
 
 ---
 
-## 17. Credits, Contact, Updates & Disclaimer
+## 16. Contributing & Issue Reporting
+
+- **Contributing:** See [`CONTRIBUTING.md`](CONTRIBUTING.md) for code style, security, licensing, and pull request requirements.
+- **Bug Reports & Feature Requests:** Open an issue on [GitHub Issues](https://github.com/Aman-Kumar-Yadava/SpotiAman/issues). Please include your Android version, device model, and steps to reproduce — **never** attach cookies (`sp_dc`) or personal tokens.
+- **Security Vulnerabilities:** See [`SECURITY.md`](SECURITY.md).
+- **Release History:** See [`CHANGELOG.md`](CHANGELOG.md).
+
+---
+
+## 17. Third-Party Acknowledgements & License
+
+- **Third-Party Libraries & Filter Lists:** Full attribution and license terms for AndroidX, Jetpack Compose, Kotlin Coroutines, EasyList, EasyPrivacy, uBlock Filters, Peter Lowe's List, URLhaus, and conceptual references are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **License Status:** A formal repository `LICENSE` file has not yet been applied pending owner confirmation and clearance of third-party/reference items detailed in [`LICENSE_AUDIT.md`](LICENSE_AUDIT.md) (recommended: **`GPL-3.0-or-later`** once cleared).
+
+---
+
+## 18. Credits, Contact, Updates & Disclaimer
 
 <p align="center">
   <img src="docs/screenshots/11-about-tab.jpg" width="270" alt="SpotiAman About tab with creator credits and GitHub links" />
@@ -575,7 +571,6 @@ Eleven device screenshots are already organized, renamed, and embedded throughou
 - **GitHub Repository:** [github.com/Aman-Kumar-Yadava/SpotiAman](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 - **Updates & Releases:** [github.com/Aman-Kumar-Yadava/SpotiAman/releases](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases)
 - **Bug Reports & Feature Requests:** [github.com/Aman-Kumar-Yadava/SpotiAman/issues](https://github.com/Aman-Kumar-Yadava/SpotiAman/issues)
-- **Filter Rules Inspiration:** Bundled ad-blocking rules and silent noop concepts adapted natively from Blockify (`nfmlkliedggdodlbgghmmchhgckjoaml`, `v1.9.9.2`) and open community filter lists (uBlock, EasyList, EasyPrivacy, Peter Lowe's List, URLhaus).
 
 ### Disclaimer
-SpotiAman is an independent, unofficial open-source wrapper around Spotify Web for educational and personal listening convenience. **It is not affiliated with, endorsed by, or sponsored by Spotify AB.** All trademarks, logos, and brand names belong to their respective owners.
+SpotiAman is an independent, unofficial Android wrapper around Spotify Web for personal listening convenience. **It is not affiliated with, endorsed by, or sponsored by Spotify AB.** Spotify Web, Widevine DRM, and associated trademarks belong to their respective owners and are **not** open source.

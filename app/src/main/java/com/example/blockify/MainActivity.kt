@@ -72,16 +72,21 @@ class MainActivity : ComponentActivity() {
                 val raw = uri.toString().removePrefix("spotify:").trimStart('/')
                 if (raw.isBlank()) return "https://open.spotify.com/"
                 val segments = raw.split(':').filter { it.isNotBlank() }
+                val validId = Regex("""^[A-Za-z0-9_-]{1,128}$""")
                 return when {
                     segments.size >= 4 && segments[0].equals("user", ignoreCase = true) &&
-                        segments[2].equals("playlist", ignoreCase = true) ->
+                        segments[2].equals("playlist", ignoreCase = true) &&
+                        validId.matches(segments[3]) ->
                         "https://open.spotify.com/playlist/${segments[3]}"
                     segments.size >= 2 -> {
                         val type = segments[0].lowercase()
                         val id = segments[1]
                         val allowed = setOf("track", "album", "playlist", "artist", "show", "episode", "search", "collection")
-                        if (type in allowed) "https://open.spotify.com/$type/$id"
-                        else "https://open.spotify.com/"
+                        when {
+                            type == "search" -> "https://open.spotify.com/search/${Uri.encode(id)}"
+                            type in allowed && validId.matches(id) -> "https://open.spotify.com/$type/$id"
+                            else -> "https://open.spotify.com/"
+                        }
                     }
                     else -> "https://open.spotify.com/"
                 }

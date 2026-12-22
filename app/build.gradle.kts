@@ -11,8 +11,8 @@ android {
         applicationId = "aman.spotify.noads"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1992
-        versionName = "1.9.9.2"
+        versionCode = 1
+        versionName = "1.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
