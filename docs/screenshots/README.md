@@ -1,46 +1,31 @@
-# SpotiAman Emulator Screenshots Guide
+# SpotiAman Screenshots Directory
 
-This folder stores screenshots captured from the online Android Emulator or a physical Android device for the main [`README.md`](../../README.md).
+All **11 uploaded screenshots** have been analyzed, cleanly renamed, and embedded in the main [`README.md`](../../README.md).
 
-## Required Filenames
+## Included Screenshots (11)
 
-Save each screenshot here using these exact names so the commented image links in `README.md` work immediately when uncommented:
-
-| # | Filename | Recommended Screen / State |
+| # | Filename | Screen Shown |
 | :---: | :--- | :--- |
-| 01 | `01-player-fullscreen.png` | Full-screen Spotify Web player with the Floating Shield Orb visible |
-| 01b | `01b-pull-to-refresh.png` | Pull-to-refresh gesture active at the top of the player |
-| 02 | `02-home-menu.png` | Control Sheet **Home** tab showing Quick Controls, QS Tile button, and Account status |
-| 03 | `03-ad-blocking-rules.png` | Expanded **Ad Blocking & Rules → Filter Rulesets & Activity** |
-| 04 | `04-notification-player.png` | Notification shade showing the album-art-tinted `MediaStyle` player |
-| 05 | `05-system-media-controls.png` | Lockscreen or Quick Settings universal system media controller |
-| 06 | `06-home-widgets.png` | Android home screen showing resized widgets with wave animations |
-| 07 | `07-widgets-gallery.png` | In-app **Widgets** tab with live previews and Pin buttons |
-| 08 | `08-appearance-themes.png` | **Appearance** tab showing the 4 themes and **Elegant mobile Spotify UI** toggle |
-| 09 | `09-user-agent-dialog.png` | **User-Agent Editor** dialog with 2026 DRM presets and history |
-| 10 | `10-cookie-manager.png` | **Cookie Manager** dialog (`View`, `Import`, or `Export` tab — keep `sp_dc` masked!) |
-| 11 | `11-scripts-tab.png` | **Scripts** tab showing Userscripts / Custom CSS studio |
-| 12 | `12-cloak-tab.png` | **Cloak** tab displaying all 7 built-in disguises |
-| 13 | `13-about-tab.png` | **About** tab showing credits, GitHub links, tips, and privacy note |
+| 01 | `01-player-fullscreen.jpg` | Full-screen Spotify Web player with top ad-shield badge (`3` blocked) and mini player |
+| 02 | `02-home-tab.jpg` | Control Sheet **Home** tab (`Quick Controls`, `Add Tile`, `Signed in to Spotify`) |
+| 03 | `03-add-quick-settings-tile.jpg` | Android prompt to add the **Blockify** Quick Settings tile |
+| 04 | `04-quick-settings-panel.jpg` | Live **Blockify • Shield shown** tile inside Android Quick Settings |
+| 05 | `05-browser-display-menu.jpg` | Collapsible **Browser & Display** sub-menu (orientation, reload, desktop, UAs) |
+| 06 | `06-widgets-music-bar-now-playing.jpg` | **Widgets** tab: `Music Bar • 4×1` & `Now Playing • 4×2` previews |
+| 07 | `07-widgets-album-tile-control-pill.jpg` | **Widgets** tab: `Album Tile • 2×2` & `Control Pill • 3×1` previews |
+| 08 | `08-cookie-manager-view.jpg` | **Spotify Cookies** dialog (`View` tab — sensitive tokens masked) |
+| 09 | `09-scripts-tab.jpg` | **Scripts** tab (`Userscripts & Custom CSS`, `GM_addStyle`, Quick UI Templates) |
+| 10 | `10-cloak-tab.jpg` | **Cloak** tab showing all 7 built-in disguises (`Active icon: Spotify`) |
+| 11 | `11-about-tab.jpg` | **About** tab with creator credit, GitHub link, updates, issues & privacy |
 
-> **Privacy Reminder:** Before capturing `10-cookie-manager.png`, make sure the **Reveal** toggle is turned **OFF** so sensitive cookies (`sp_dc`, `sp_key`, `sp_t`, `__Host-sp_csrf`) stay masked.
+## Optional Extra Captures
 
-## How to Capture from Your Online Emulator or Device
+If you want to complete the remaining commented slots in `README.md`, save them here with these names and remove the `<!-- ... -->` wrapper around the matching line in `README.md`:
 
-1. **Streaming Emulator / Browser:** Use the screenshot button in your emulator toolbar (or your OS screenshot tool), crop cleanly to the phone screen, and save under the filename above inside `docs/screenshots/`.
-2. **Local ADB (optional):**
-   ```bash
-   adb exec-out screencap -p > docs/screenshots/01-player-fullscreen.png
-   ```
-
-## How to Enable Screenshots in `README.md`
-
-After placing the PNG files in this folder, uncomment the matching lines in `README.md` by removing the leading `<!-- ` and trailing ` -->`. For example:
-
-```markdown
-<!-- ![Home Tab Control Sheet](docs/screenshots/02-home-menu.png) -->
-```
-becomes:
-```markdown
-![Home Tab Control Sheet](docs/screenshots/02-home-menu.png)
-```
+- `01b-pull-to-refresh.jpg` — Pull-to-refresh gesture active at the top of the player
+- `12-ad-blocking-rules.jpg` — Expanded **Ad Blocking & Rules → Filter Rulesets & Activity**
+- `13-notification-player.jpg` — Album-art-tinted `MediaStyle` notification player
+- `14-system-media-controls.jpg` — Lockscreen / Quick Settings universal media controller
+- `15-home-screen-widgets.jpg` — Resized widgets placed live on the Android home screen
+- `16-appearance-themes.jpg` — **Appearance** tab comparing the 4 themes
+- `17-user-agent-dialog.jpg` — **2026 DRM User-Agent Editor** dialog with presets & history

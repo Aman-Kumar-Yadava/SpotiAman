@@ -14,7 +14,14 @@
 
 </div>
 
-> **Note on Emulator Screenshots:** This repository includes ready-to-enable screenshot slots (`<!-- ![...](docs/screenshots/...) -->`) under every feature section. Because automated builds do not have live Android Emulator/ADB access to capture the streaming preview, the image tags are safely commented out so there are no broken images on GitHub. See the [Screenshots Guide & Checklist](#-screenshots-guide--checklist) (and [`docs/screenshots/README.md`](docs/screenshots/README.md)) for exact filenames and one-step instructions to add captures from your emulator or device.
+<br />
+
+<p align="center">
+  <img src="docs/screenshots/01-player-fullscreen.jpg" width="210" alt="SpotiAman Full-Screen Player" />
+  <img src="docs/screenshots/02-home-tab.jpg" width="210" alt="SpotiAman Home Control Sheet" />
+  <img src="docs/screenshots/06-widgets-music-bar-now-playing.jpg" width="210" alt="SpotiAman Adaptive Widgets" />
+  <img src="docs/screenshots/10-cloak-tab.jpg" width="210" alt="SpotiAman App Cloak" />
+</p>
 
 ---
 
@@ -76,8 +83,6 @@ Because Android WebView cannot install Chrome Web Store (`.crx`) extensions dire
 | **Deep Link Handling** | `open.spotify.com`, `play.spotify.com`, `spotify.link`, `www.open.spotify.com`, and `spotify://` URIs |
 | **Telemetry / Analytics** | **None** (no Sentry, PostHog, or remote tracking endpoints) |
 
-<!-- ![SpotiAman Overview Banner](docs/screenshots/01-player-fullscreen.png) -->
-
 ---
 
 ## 2. In-App Spotify Web Player & Seamless Caching
@@ -92,8 +97,13 @@ SpotiAman delivers a clean, distraction-free player experience that behaves like
 - **Same-Tab Authentication:** Google and Spotify sign-in flows stay inside the same WebView tab so session cookies remain consistent without losing playback state.
 - **X-Requested-With Header Stripping:** Uses `androidx.webkit` configuration (where supported) to reduce WebView fingerprinting and match clean Chromium behavior.
 
-<!-- ![Full-Screen Spotify Web Player with Floating Shield Orb](docs/screenshots/01-player-fullscreen.png) -->
-<!-- ![Pull-to-Refresh and Cached Cold Start](docs/screenshots/01b-pull-to-refresh.png) -->
+<p align="center">
+  <img src="docs/screenshots/01-player-fullscreen.jpg" width="270" alt="Full-screen Spotify Web player with floating ad-shield counter" />
+  <br />
+  <sub><em>Full-screen Spotify Web player with the top ad-shield counter (3 blocked), mini-player bar, and zero browser chrome.</em></sub>
+</p>
+
+<!-- Optional extra capture: ![Pull-to-Refresh](docs/screenshots/01b-pull-to-refresh.jpg) -->
 
 ---
 
@@ -144,7 +154,7 @@ Track protection performance directly inside the **Ad Blocking & Rules** sub-men
 - **Recent Blocked Activity** log showing blocked host, page host, rule reason, and ad-mute events
 - One-tap **Reset blocked counters** action (also available in **About**)
 
-<!-- ![Ad Blocking & Rules Sub-Menu](docs/screenshots/03-ad-blocking-rules.png) -->
+<!-- Optional capture: ![Ad Blocking & Rules Sub-Menu](docs/screenshots/12-ad-blocking-rules.jpg) -->
 
 ---
 
@@ -159,7 +169,7 @@ SpotiAman includes a full background media service (`BlockifyMediaService.kt`) d
 - Displays **strictly song-related information** (track title, artist, album art, playback progress)—never ad counters or "ad-free" promotional text.
 - Explicit **Play**, **Pause**, **Next**, and **Previous** notification actions that respond immediately even when the activity is backgrounded or the screen is off.
 
-<!-- ![MediaStyle Notification Player](docs/screenshots/04-notification-player.png) -->
+<!-- Optional capture: ![MediaStyle Notification Player](docs/screenshots/13-notification-player.jpg) -->
 
 ### 4.2 System Media Controller, Lockscreen & Bluetooth Keys
 
@@ -169,7 +179,7 @@ SpotiAman includes a full background media service (`BlockifyMediaService.kt`) d
 - Sets music-appropriate `AudioAttributes` (`USAGE_MEDIA`, `CONTENT_TYPE_MUSIC`).
 - Acquires a scoped **`PARTIAL_WAKE_LOCK`** (`SpotiAman:PlaybackWakeLock`) during active playback and releases it automatically when paused or destroyed to keep audio alive with minimal battery impact.
 
-<!-- ![System Media Controller & Lockscreen Player](docs/screenshots/05-system-media-controls.png) -->
+<!-- Optional capture: ![System Media Controller & Lockscreen Player](docs/screenshots/14-system-media-controls.jpg) -->
 
 ### 4.3 Document-Start MediaSession Hook & Multi-Layer Fallbacks
 
@@ -196,7 +206,7 @@ All 5 home screen widgets adapt smoothly when resized on Android 12+ (via respon
 | **Album Tile** | `2×2` | Square album-art-focused player tile with overlay controls |
 | **Control Pill** | `3×1` | Capsule-shaped remote control pill with cover art and quick transport buttons |
 
-<!-- ![Home Screen Widgets Showcase](docs/screenshots/06-home-widgets.png) -->
+<!-- Optional capture: ![Home Screen Widgets on Launcher](docs/screenshots/15-home-screen-widgets.jpg) -->
 
 ### 5.2 High-FPS Zero-IPC Wave Animations
 
@@ -211,7 +221,13 @@ Earlier full-bitmap widget animation loops waste CPU and lag launcher rendering.
 
 Open **Widgets** in the Control Sheet to browse live, theme-matched previews of all 5 widgets and pin any widget straight to your home screen with one tap (`requestPinAppWidget`).
 
-<!-- ![In-App Widgets Gallery Tab](docs/screenshots/07-widgets-gallery.png) -->
+<p align="center">
+  <img src="docs/screenshots/06-widgets-music-bar-now-playing.jpg" width="270" alt="Music Bar 4x1 and Now Playing 4x2 widget previews" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/07-widgets-album-tile-control-pill.jpg" width="270" alt="Album Tile 2x2 and Control Pill 3x1 widget previews" />
+  <br />
+  <sub><em>In-app Widgets gallery showcasing Music Bar (4×1), Now Playing (4×2), Album Tile (2×2), and Control Pill (3×1) with glowing wave animations and one-tap Pin buttons.</em></sub>
+</p>
 
 ---
 
@@ -224,6 +240,14 @@ Everything in SpotiAman is organized into a clean, gradient-accented bottom cont
 - **Draggable Floating Shield Orb:** Floats unobtrusively above the Spotify player—drag it to any edge and tap to open the Control Sheet.
 - **Instant Toggle:** Show or hide the Floating Shield Orb directly from **Home → Quick Controls**.
 - **Quick Settings Tile (`BlockifyShieldTileService`):** Add the **Blockify** tile to Android's Notification Panel / Quick Settings shade (using the one-tap **Add Tile** button on the Home tab) to show or hide the Floating Shield Orb at any time—even while listening full screen.
+
+<p align="center">
+  <img src="docs/screenshots/03-add-quick-settings-tile.jpg" width="270" alt="System prompt to add Blockify Quick Settings tile" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/04-quick-settings-panel.jpg" width="270" alt="Android Quick Settings shade showing Blockify tile active" />
+  <br />
+  <sub><em>One-tap Quick Settings tile setup (left) and the live "Blockify • Shield shown" tile inside Android's Quick Settings shade (right).</em></sub>
+</p>
 
 ### 6.2 Organized Home Tab & Collapsible Sub-Menus
 
@@ -243,7 +267,11 @@ The **Home** tab puts daily essentials first and neatly tucks advanced settings 
    - **Reload on orientation change** toggle
    - **User-Agent & History** editor launcher
 
-<!-- ![Home Tab Control Sheet](docs/screenshots/02-home-menu.png) -->
+<p align="center">
+  <img src="docs/screenshots/02-home-tab.jpg" width="270" alt="SpotiAman Home control sheet showing Quick Controls and Account status" />
+  <br />
+  <sub><em>Streamlined Home tab featuring live ad-block stats, Quick Controls (Floating Shield Icon + Add Tile), and auto-detected "Signed in to Spotify" status.</em></sub>
+</p>
 
 ### 6.3 Tab Overview
 
@@ -272,7 +300,7 @@ Select from **4 crafted dark-first themes** under **Appearance**. Changing a the
 Also included in **Appearance**:
 - **Elegant mobile Spotify UI:** Harmonizes Spotify Web colors, typography, and mobile spacing so the web player feels right at home on handheld screens.
 
-<!-- ![Appearance Tab and Themes](docs/screenshots/08-appearance-themes.png) -->
+<!-- Optional capture: ![Appearance Tab and Themes](docs/screenshots/16-appearance-themes.jpg) -->
 
 ---
 
@@ -285,6 +313,12 @@ Configure how Spotify Web sees your device under **Home → Browser & Display**.
 - **Desktop Chrome mode:** Forces the full widescreen desktop web player layout.
 - **Auto-switch by orientation:** Automatically switches to **Mobile mode** in portrait and **Desktop mode** in landscape.
 - **Reload on orientation change:** Choose whether rotating between portrait and landscape refreshes the page—turn it **OFF** if you want zero interruption when rotating your phone.
+
+<p align="center">
+  <img src="docs/screenshots/05-browser-display-menu.jpg" width="270" alt="Browser and Display collapsible menu" />
+  <br />
+  <sub><em>Collapsible Browser & Display sub-menu with orientation auto-switch, reload toggle, Desktop Chrome mode, and Custom User-Agents.</em></sub>
+</p>
 
 ### 8.2 Ten Built-In 2026 DRM-Supported User-Agent Presets
 
@@ -312,7 +346,7 @@ Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome
 
 Every custom Desktop or Mobile User-Agent you save is recorded in a persistent **Custom User-Agent History** list with timestamps, allowing you to quickly re-apply, delete individual entries, or clear the full history. Built-in validation also warns you if a custom string contains `; wv` (which Spotify Web rejects).
 
-<!-- ![2026 DRM User-Agent Editor and History](docs/screenshots/09-user-agent-dialog.png) -->
+<!-- Optional capture: ![2026 DRM User-Agent Editor and History](docs/screenshots/17-user-agent-dialog.jpg) -->
 
 ---
 
@@ -342,7 +376,11 @@ Open **Manage Cookies** from the Home tab to access the 3-tab cookie studio (`Vi
 
 > **Security Tip:** Treat your `sp_dc` cookie like a password—never share it publicly or post it in GitHub issues.
 
-<!-- ![Spotify Cookie Manager Dialog](docs/screenshots/10-cookie-manager.png) -->
+<p align="center">
+  <img src="docs/screenshots/08-cookie-manager-view.jpg" width="270" alt="Spotify Cookies manager showing masked sensitive values" />
+  <br />
+  <sub><em>Direct Spotify Cookie Manager (View • Import • Export) with sensitive auth cookies (<code>sp_dc</code>, <code>sp_key</code>, <code>sp_t</code>) safely masked by default.</em></sub>
+</p>
 
 ---
 
@@ -358,7 +396,11 @@ Customize Spotify Web beyond built-in options via the **Scripts** tab (`ScriptsT
 - **Starter Templates:** One-tap starter strip to experiment with UI tweaks quickly.
 - **Enable/Disable, Edit, Delete & Share/Export:** Manage your full script collection right inside the sheet.
 
-<!-- ![Userscripts & Custom CSS Studio](docs/screenshots/11-scripts-tab.png) -->
+<p align="center">
+  <img src="docs/screenshots/09-scripts-tab.jpg" width="270" alt="Userscripts and Custom CSS studio tab" />
+  <br />
+  <sub><em>Userscripts & Custom CSS Studio with <code>GM_addStyle</code> support, zero-permission import, and Quick UI Templates.</em></sub>
+</p>
 
 ---
 
@@ -380,7 +422,11 @@ Disguise SpotiAman's home screen icon, launcher name, and Android Recent Apps ap
 - Shows a clean **Restart to apply** confirmation dialog after switching disguises so Android launchers refresh cleanly.
 - **Privacy-First:** Requires **no** `QUERY_ALL_PACKAGES` or broad `<queries>` permission—only the 7 lightweight, built-in disguises are included.
 
-<!-- ![App Cloak Disguises Tab](docs/screenshots/12-cloak-tab.png) -->
+<p align="center">
+  <img src="docs/screenshots/10-cloak-tab.jpg" width="270" alt="App Cloak tab showing 7 built-in launcher disguises" />
+  <br />
+  <sub><em>App Cloak with all 7 built-in disguises (SpotiAman, Spotify, Calculator, Notes, Clock, Files, and Weather) and active Spotify icon selected.</em></sub>
+</p>
 
 ---
 
@@ -482,24 +528,27 @@ cd SpotiAman
 
 ## 15. Screenshots Guide & Checklist
 
-Once you capture screenshots from your **online Android Emulator** or physical device, save them in `docs/screenshots/` using the exact filenames below and uncomment the corresponding `<!-- ![...](...) -->` lines in this `README.md`. See [`docs/screenshots/README.md`](docs/screenshots/README.md) for quick `adb` capture commands.
+Eleven device screenshots are already organized, renamed, and embedded throughout this `README.md`. Any optional extra captures you add later can be placed in `docs/screenshots/` and uncommented in their matching sections (see [`docs/screenshots/README.md`](docs/screenshots/README.md)).
 
-| # | Filename | What to Capture | README Section |
-| :---: | :--- | :--- | :--- |
-| 01 | `docs/screenshots/01-player-fullscreen.png` | Full-screen Spotify Web player with floating Shield Orb | [Overview](#1-overview--highlights) / [Player](#2-in-app-spotify-web-player--seamless-caching) |
-| 01b | `docs/screenshots/01b-pull-to-refresh.png` | Pull-to-refresh gesture active over Spotify Web | [Player](#2-in-app-spotify-web-player--seamless-caching) |
-| 02 | `docs/screenshots/02-home-menu.png` | Control Sheet **Home** tab (Quick Controls, QS Tile, Account badge) | [Control Sheet](#6-streamlined-6-tab-control-sheet--floating-shield-orb) |
-| 03 | `docs/screenshots/03-ad-blocking-rules.png` | Expanded **Ad Blocking & Rules → Filter Rulesets & Activity** | [Ad Blocking](#3-native-ad-blocking--protection-engine) |
-| 04 | `docs/screenshots/04-notification-player.png` | Album-art-tinted **MediaStyle** notification player | [Notification Player](#41-notification-player-mediastyle) |
-| 05 | `docs/screenshots/05-system-media-controls.png` | Lockscreen / Quick Settings universal media controller | [System Media Controls](#42-system-media-controller-lockscreen--bluetooth-keys) |
-| 06 | `docs/screenshots/06-home-widgets.png` | Home screen showing resized widgets with wave animations | [Home Screen Widgets](#5-five-adaptive-home-screen-widgets) |
-| 07 | `docs/screenshots/07-widgets-gallery.png` | In-app **Widgets** tab live preview gallery & Pin buttons | [Widgets Gallery](#53-album-art-adaptive-gradients--live-preview-gallery) |
-| 08 | `docs/screenshots/08-appearance-themes.png` | **Appearance** tab comparing themes & Elegant mobile UI toggle | [Appearance](#7-appearance--four-built-in-themes) |
-| 09 | `docs/screenshots/09-user-agent-dialog.png` | **2026 DRM User-Agent Editor** with categories & history | [User-Agents](#8-browser-mode-orientation--2026-drm-user-agents) |
-| 10 | `docs/screenshots/10-cookie-manager.png` | **Cookie Manager** dialog (`View · Import · Export`) | [Cookie Manager](#9-account-smart-sign-in--spotify-cookie-manager) |
-| 11 | `docs/screenshots/11-scripts-tab.png` | **Scripts** tab with userscript/CSS list & editor | [Scripts Studio](#10-userscripts--custom-css-studio) |
-| 12 | `docs/screenshots/12-cloak-tab.png` | **Cloak** tab showing all 7 built-in disguises | [App Cloak](#11-app-cloak-7-built-in-launcher-disguises) |
-| 13 | `docs/screenshots/13-about-tab.png` | **About** tab with credits, links, tips & privacy note | [Credits](#17-credits-contact-updates--disclaimer) |
+| # | Status | Filename | What It Shows | README Section |
+| :---: | :---: | :--- | :--- | :--- |
+| 01 | ✅ Added | `docs/screenshots/01-player-fullscreen.jpg` | Full-screen Spotify Web player with ad-shield badge & mini player | [Overview](#1-overview--highlights) / [Player](#2-in-app-spotify-web-player--seamless-caching) |
+| 02 | ✅ Added | `docs/screenshots/02-home-tab.jpg` | Control Sheet **Home** tab (Quick Controls, QS Tile, Account badge) | [Control Sheet](#6-streamlined-6-tab-control-sheet--floating-shield-orb) |
+| 03 | ✅ Added | `docs/screenshots/03-add-quick-settings-tile.jpg` | System prompt to add the **Blockify** Quick Settings tile | [Quick Settings Tile](#61-floating-shield-orb--quick-settings-tile) |
+| 04 | ✅ Added | `docs/screenshots/04-quick-settings-panel.jpg` | Live **Blockify • Shield shown** tile in Android Quick Settings | [Quick Settings Tile](#61-floating-shield-orb--quick-settings-tile) |
+| 05 | ✅ Added | `docs/screenshots/05-browser-display-menu.jpg` | **Browser & Display** menu (auto-switch, reload, desktop, UAs) | [Browser Mode](#8-browser-mode-orientation--2026-drm-user-agents) |
+| 06 | ✅ Added | `docs/screenshots/06-widgets-music-bar-now-playing.jpg` | **Music Bar (4×1)** & **Now Playing (4×2)** previews | [Widgets Gallery](#53-album-art-adaptive-gradients--live-preview-gallery) |
+| 07 | ✅ Added | `docs/screenshots/07-widgets-album-tile-control-pill.jpg` | **Album Tile (2×2)** & **Control Pill (3×1)** previews | [Widgets Gallery](#53-album-art-adaptive-gradients--live-preview-gallery) |
+| 08 | ✅ Added | `docs/screenshots/08-cookie-manager-view.jpg` | **Spotify Cookies** manager (`View • Import • Export`, masked tokens) | [Cookie Manager](#9-account-smart-sign-in--spotify-cookie-manager) |
+| 09 | ✅ Added | `docs/screenshots/09-scripts-tab.jpg` | **Scripts** tab (`Userscripts & Custom CSS`, templates, import) | [Scripts Studio](#10-userscripts--custom-css-studio) |
+| 10 | ✅ Added | `docs/screenshots/10-cloak-tab.jpg` | **Cloak** tab with all 7 built-in disguises | [App Cloak](#11-app-cloak-7-built-in-launcher-disguises) |
+| 11 | ✅ Added | `docs/screenshots/11-about-tab.jpg` | **About** tab with credits, GitHub links, tips & privacy | [Credits](#17-credits-contact-updates--disclaimer) |
+| 12 | ⏳ Optional | `docs/screenshots/12-ad-blocking-rules.jpg` | Expanded **Ad Blocking & Rules → Filter Rulesets & Activity** | [Ad Blocking](#3-native-ad-blocking--protection-engine) |
+| 13 | ⏳ Optional | `docs/screenshots/13-notification-player.jpg` | Album-art-tinted **MediaStyle** notification player | [Notification Player](#41-notification-player-mediastyle) |
+| 14 | ⏳ Optional | `docs/screenshots/14-system-media-controls.jpg` | Lockscreen / Quick Settings universal media controller | [System Media Controls](#42-system-media-controller-lockscreen--bluetooth-keys) |
+| 15 | ⏳ Optional | `docs/screenshots/15-home-screen-widgets.jpg` | Resized live widgets placed on the Android home screen | [Home Screen Widgets](#5-five-adaptive-home-screen-widgets) |
+| 16 | ⏳ Optional | `docs/screenshots/16-appearance-themes.jpg` | **Appearance** tab comparing the 4 built-in themes | [Appearance](#7-appearance--four-built-in-themes) |
+| 17 | ⏳ Optional | `docs/screenshots/17-user-agent-dialog.jpg` | **2026 DRM User-Agent Editor** with presets & history | [User-Agents](#8-browser-mode-orientation--2026-drm-user-agents) |
 
 ---
 
@@ -516,7 +565,11 @@ Once you capture screenshots from your **online Android Emulator** or physical d
 
 ## 17. Credits, Contact, Updates & Disclaimer
 
-<!-- ![About Tab and Credits](docs/screenshots/13-about-tab.png) -->
+<p align="center">
+  <img src="docs/screenshots/11-about-tab.jpg" width="270" alt="SpotiAman About tab with creator credits and GitHub links" />
+  <br />
+  <sub><em>About tab with creator credit (Aman Kumar Yadav), GitHub repository, update releases, issue reporting, tips & privacy, and Rate App.</em></sub>
+</p>
 
 - **Creator & Maintainer:** **Aman Kumar Yadav**
 - **GitHub Repository:** [github.com/Aman-Kumar-Yadava/SpotiAman](https://github.com/Aman-Kumar-Yadava/SpotiAman)
