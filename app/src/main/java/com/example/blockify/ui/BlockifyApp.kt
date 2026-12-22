@@ -313,7 +313,6 @@ fun BlockifyApp(viewModel: BlockifyViewModel) {
                 onImportUserScript = { raw, name -> viewModel.importUserScriptFromText(raw, name) },
                 onToggleShieldOrb = viewModel::toggleShieldOrb,
                 onStageCloakAlias = viewModel::stageCloakAlias,
-                onStageCopiedApp = viewModel::stageCopiedAppCloak,
                 onRestartAndApplyCloak = {
                     val activity = context as? android.app.Activity
                     if (activity != null) {

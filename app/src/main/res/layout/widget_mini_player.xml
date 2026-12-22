@@ -64,13 +64,12 @@
                 android:textSize="11.5sp" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/widget_wave_bars"
+        <FrameLayout
             android:layout_width="18dp"
             android:layout_height="16dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter" />
+            android:layout_marginEnd="6dp">
+            <include layout="@layout/widget_eq_flipper" />
+        </FrameLayout>
 
         <ImageView
             android:id="@+id/widget_btn_play_pause"

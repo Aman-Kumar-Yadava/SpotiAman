@@ -64,10 +64,9 @@ enum class AppThemeId(
 enum class PopupTab {
     SHIELD,
     THEMES,
+    WIDGETS,
     SCRIPTS,
     CLOAK,
-    RULES,
-    WIDGETS,
     HELP
 }
 
@@ -183,7 +182,7 @@ data class BlockifyUiState(
         get() = spotifyRemovedCount
 
     val hasPendingCloakChange: Boolean
-        get() = pendingCloakId != null || pendingCloakedAppPackage != null
+        get() = pendingCloakId != null
 
     companion object {
         const val DEFAULT_SPOTIFY_URL = "https://open.spotify.com/"

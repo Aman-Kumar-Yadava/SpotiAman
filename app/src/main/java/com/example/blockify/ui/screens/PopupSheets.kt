@@ -1,11 +1,14 @@
 package com.example.blockify.ui.screens
 
-import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -15,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,14 +36,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -69,9 +75,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -89,12 +95,13 @@ import com.example.blockify.data.CustomUaHistoryItem
 import com.example.blockify.data.PopupTab
 import com.example.blockify.data.RulesetInfo
 import com.example.blockify.data.UserScript
+import com.example.blockify.service.BlockifyShieldTileService
+import com.example.blockify.ui.ChromeLoginHelper
 import com.example.blockify.ui.components.BlockifyToggleRow
 import com.example.blockify.ui.components.BlockifyToggleSwitch
 import com.example.blockify.ui.theme.BlockifyAmber
 import com.example.blockify.ui.theme.LocalBlockifyPalette
 import com.example.blockify.util.CloakAlias
-import com.example.blockify.util.CloakManager
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -127,7 +134,6 @@ fun BlockifyPopupSheetContent(
     onImportUserScript: (String, String?) -> Unit,
     onToggleShieldOrb: (Boolean) -> Unit,
     onStageCloakAlias: (CloakAlias) -> Unit,
-    onStageCopiedApp: (String, String, Bitmap) -> Unit,
     onRestartAndApplyCloak: () -> Unit,
     onRestoreDefaultCloak: () -> Unit,
     onShowMessage: (String) -> Unit,
@@ -139,18 +145,11 @@ fun BlockifyPopupSheetContent(
     onResetStats: () -> Unit,
     onClose: () -> Unit
 ) {
-    val context = LocalContext.current
     val palette = LocalBlockifyPalette.current
-    val activeCopiedIcon = remember(uiState.cloakedAppPackage, uiState.cloakedAppLabel) {
-        if (uiState.cloakedAppLabel.isNotBlank()) CloakManager.loadActiveCopiedIcon(context) else null
-    }
-    val activeAlias = remember(uiState.activeCloakId) {
-        CloakAlias.fromId(uiState.activeCloakId)
-    }
-    val headerTitle = when {
-        uiState.cloakedAppLabel.isNotBlank() -> uiState.cloakedAppLabel
-        activeAlias != CloakAlias.BLOCKIFY -> activeAlias.label
-        else -> stringResource(R.string.app_name)
+    val activeAlias = remember(uiState.activeCloakId) { CloakAlias.fromId(uiState.activeCloakId) }
+    val headerTitle = if (activeAlias != CloakAlias.BLOCKIFY) activeAlias.label else stringResource(R.string.app_name)
+    val isLoggedIn = remember(uiState.currentUrl, uiState.isPopupOpen, uiState.pageProgress) {
+        ChromeLoginHelper.isSpotifyLoggedIn()
     }
     val statusColor by animateColorAsState(
         targetValue = if (uiState.isCurrentSiteProtected) palette.primary else BlockifyAmber,
@@ -161,7 +160,7 @@ fun BlockifyPopupSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 640.dp)
+            .heightIn(max = 650.dp)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
@@ -180,23 +179,13 @@ fun BlockifyPopupSheetContent(
                 .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (activeCopiedIcon != null && !activeCopiedIcon.isRecycled) {
-                Image(
-                    bitmap = activeCopiedIcon.asImageBitmap(),
-                    contentDescription = headerTitle,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-            } else {
-                Image(
-                    painter = painterResource(activeAlias.previewIconRes),
-                    contentDescription = headerTitle,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-            }
+            Image(
+                painter = painterResource(activeAlias.previewIconRes),
+                contentDescription = headerTitle,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -249,7 +238,7 @@ fun BlockifyPopupSheetContent(
             }
         }
 
-        // Compact evenly spaced Quick Actions bar
+        // Compact Quick Actions bar (hides Sign In chip automatically when signed in)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -278,7 +267,7 @@ fun BlockifyPopupSheetContent(
             )
             QuickNavChip(
                 icon = Icons.Filled.Home,
-                label = "Home",
+                label = "Spotify",
                 enabled = true,
                 onClick = {
                     onOpenUrl(BlockifyUiState.DEFAULT_SPOTIFY_URL)
@@ -287,24 +276,25 @@ fun BlockifyPopupSheetContent(
                 testTag = "sheet_home_button",
                 modifier = Modifier.weight(1f)
             )
-            QuickNavChip(
-                icon = Icons.Filled.AccountCircle,
-                label = "Sign In",
-                enabled = true,
-                onClick = onOpenInAppLogin,
-                testTag = "sheet_google_login_button",
-                modifier = Modifier.weight(1f)
-            )
+            if (!isLoggedIn) {
+                QuickNavChip(
+                    icon = Icons.Filled.AccountCircle,
+                    label = "Sign In",
+                    enabled = true,
+                    onClick = onOpenInAppLogin,
+                    testTag = "sheet_google_login_button",
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
-        // Logically sorted navigation tabs (everyday controls first, advanced & About last)
+        // Streamlined 6-tab navigation bar
         val tabs = listOf(
             PopupTab.SHIELD to R.string.tab_shield,
             PopupTab.THEMES to R.string.tab_themes,
             PopupTab.WIDGETS to R.string.tab_widgets,
             PopupTab.SCRIPTS to R.string.tab_scripts,
             PopupTab.CLOAK to R.string.tab_cloak,
-            PopupTab.RULES to R.string.tab_rules,
             PopupTab.HELP to R.string.tab_help
         )
         ScrollableTabRow(
@@ -369,14 +359,16 @@ fun BlockifyPopupSheetContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (currentTab) {
-                    PopupTab.SHIELD -> ShieldTabContent(
+                    PopupTab.SHIELD -> HomeTabContent(
                         uiState = uiState,
+                        rulesets = rulesets,
+                        isLoggedIn = isLoggedIn,
                         onToggleAllSites = onToggleAllSites,
                         onToggleCurrentSite = onToggleCurrentSite,
                         onToggleSpotify = onToggleSpotify,
                         onToggleAutoMute = onToggleAutoMute,
                         onToggleCosmetic = onToggleCosmetic,
-                        onToggleElegantUi = onToggleElegantUi,
+                        onToggleRuleset = onToggleRuleset,
                         onToggleShieldOrb = onToggleShieldOrb,
                         onToggleDesktopMode = onToggleDesktopMode,
                         onToggleAutoOrientation = onToggleAutoOrientation,
@@ -390,13 +382,13 @@ fun BlockifyPopupSheetContent(
                         },
                         onOpenInAppLogin = onOpenInAppLogin,
                         onImportSpotifyCookies = onImportSpotifyCookies,
-                        onOpenThemes = { onSelectTab(PopupTab.THEMES) },
-                        onOpenAbout = { onSelectTab(PopupTab.HELP) },
                         onShowMessage = onShowMessage
                     )
 
                     PopupTab.THEMES -> ThemesTabContent(
                         selectedTheme = uiState.selectedTheme,
+                        elegantUi = uiState.elegantUi,
+                        onToggleElegantUi = onToggleElegantUi,
                         onSelectTheme = onSelectTheme
                     )
 
@@ -419,22 +411,10 @@ fun BlockifyPopupSheetContent(
                     PopupTab.CLOAK -> CloakTabContent(
                         activeCloakId = uiState.activeCloakId,
                         pendingCloakId = uiState.pendingCloakId,
-                        cloakedAppPackage = uiState.cloakedAppPackage,
-                        cloakedAppLabel = uiState.cloakedAppLabel,
-                        pendingCloakedAppLabel = uiState.pendingCloakedAppLabel,
-                        showShieldOrb = uiState.showShieldOrb,
-                        onToggleShieldOrb = onToggleShieldOrb,
                         onStageCloakAlias = onStageCloakAlias,
-                        onStageCopiedApp = onStageCopiedApp,
                         onRestartAndApply = onRestartAndApplyCloak,
                         onRestoreDefaultCloak = onRestoreDefaultCloak,
                         onShowMessage = onShowMessage
-                    )
-
-                    PopupTab.RULES -> RulesTabContent(
-                        rulesets = rulesets,
-                        recentEvents = uiState.recentEvents,
-                        onToggleRuleset = onToggleRuleset
                     )
 
                     PopupTab.HELP -> AboutTabContent(
@@ -527,14 +507,110 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun ShieldTabContent(
+private fun CollapsibleMenuCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val palette = LocalBlockifyPalette.current
+    val cardShape = RoundedCornerShape((palette.cardRadius - 2.dp).coerceAtLeast(14.dp))
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "submenu_chevron"
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = cardShape,
+        color = palette.surfaceElevated.copy(alpha = 0.94f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (expanded) accent.copy(alpha = 0.42f) else palette.borderSubtle
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag(testTag),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = palette.textSecondary,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .rotate(rotation)
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(120))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HorizontalDivider(color = palette.borderSubtle.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(2.dp))
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTabContent(
     uiState: BlockifyUiState,
+    rulesets: List<RulesetInfo>,
+    isLoggedIn: Boolean,
     onToggleAllSites: (Boolean) -> Unit,
     onToggleCurrentSite: () -> Unit,
     onToggleSpotify: (Boolean) -> Unit,
     onToggleAutoMute: (Boolean) -> Unit,
     onToggleCosmetic: (Boolean) -> Unit,
-    onToggleElegantUi: (Boolean) -> Unit,
+    onToggleRuleset: (String, Boolean) -> Unit,
     onToggleShieldOrb: (Boolean) -> Unit,
     onToggleDesktopMode: (Boolean) -> Unit,
     onToggleAutoOrientation: (Boolean) -> Unit,
@@ -545,10 +621,9 @@ private fun ShieldTabContent(
     onOpenSpotify: () -> Unit,
     onOpenInAppLogin: () -> Unit,
     onImportSpotifyCookies: (String) -> Unit,
-    onOpenThemes: () -> Unit,
-    onOpenAbout: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val palette = LocalBlockifyPalette.current
     val cardShape = RoundedCornerShape((palette.cardRadius - 2.dp).coerceAtLeast(14.dp))
     val isProtected = uiState.allSitesEnabled && uiState.spotifyEnabled
@@ -557,11 +632,17 @@ private fun ShieldTabContent(
         animationSpec = tween(240),
         label = "hero_shield_border"
     )
+
+    var adBlockExpanded by remember { mutableStateOf(false) }
+    var browserExpanded by remember { mutableStateOf(false) }
+    var rulesExpanded by remember { mutableStateOf(false) }
     var showUaDialog by remember { mutableStateOf(false) }
     var showCookieDialog by remember { mutableStateOf(false) }
-    var cookieInitialTab by remember { mutableStateOf(0) }
 
-    // 1. Hero Protection Card (subtle gradient + inline stats)
+    val activeRulesCount = remember(rulesets) { rulesets.filter { it.isEnabled }.sumOf { it.ruleCount } }
+    val enabledListsCount = remember(rulesets) { rulesets.count { it.isEnabled } }
+
+    // 1. Hero Protection Card (shield toggle + compact inline stats)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape,
@@ -661,60 +742,90 @@ private fun ShieldTabContent(
         )
     }
 
-    // 2. Playback & Appearance
-    SectionLabel("Playback & Look")
-    BlockifyToggleRow(
-        title = stringResource(R.string.auto_mute_ads),
-        subtitle = stringResource(R.string.auto_mute_ads_desc),
-        icon = Icons.AutoMirrored.Filled.VolumeOff,
-        checked = uiState.autoMuteAds,
-        onCheckedChange = onToggleAutoMute,
-        switchTestTag = "toggle_auto_mute"
-    )
-    BlockifyToggleRow(
-        title = stringResource(R.string.hide_upgrade_prompts),
-        subtitle = stringResource(R.string.hide_upgrade_prompts_desc),
-        icon = Icons.Filled.VisibilityOff,
-        checked = uiState.cosmeticBlocking,
-        onCheckedChange = onToggleCosmetic,
-        switchTestTag = "toggle_cosmetic"
-    )
-    BlockifyToggleRow(
-        title = stringResource(R.string.elegant_ui),
-        subtitle = stringResource(R.string.elegant_ui_desc),
-        icon = Icons.Filled.Palette,
-        checked = uiState.elegantUi,
-        onCheckedChange = onToggleElegantUi,
-        switchTestTag = "toggle_elegant_ui"
-    )
+    // 2. Quick Access Controls (front-and-center: Floating Shield toggle + Quick Settings Tile)
+    SectionLabel("Quick Controls")
     BlockifyToggleRow(
         title = "Floating Shield Icon",
         subtitle = if (uiState.showShieldOrb) {
-            "Shown at top-right corner of Spotify"
+            "Visible over Spotify Web"
         } else {
-            "Hidden — tap Blockify in Quick Settings to show"
+            "Hidden — restore via Quick Settings tile"
         },
         icon = Icons.Filled.Shield,
         checked = uiState.showShieldOrb,
         onCheckedChange = onToggleShieldOrb,
         switchTestTag = "shield_toggle_orb"
     )
-    CompactActionRow(
-        icon = Icons.Filled.Palette,
-        title = "Theme",
-        subtitle = "${uiState.selectedTheme.displayName} • Tap to change",
-        accent = palette.primary,
-        onClick = onOpenThemes,
-        testTag = "shield_theme_shortcut"
-    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = cardShape,
+        color = palette.surfaceElevated.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.28f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Tune,
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Quick Settings Tile",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "Toggle shield icon from notification panel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    BlockifyShieldTileService.requestAddTile(context) { msg ->
+                        onShowMessage(msg)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.bg
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.testTag("add_qs_tile_button")
+            ) {
+                Text("Add Tile", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
 
-    // 3. Account & Cookies (View / Import / Export)
+    // 3. Account & Cookies (hides Sign In button automatically when signed in, keeps Cookies menu)
     SectionLabel("Account & Cookies")
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape,
         color = palette.surfaceElevated,
-        border = BorderStroke(1.dp, palette.secondary.copy(alpha = 0.28f))
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isLoggedIn) palette.primary.copy(alpha = 0.34f) else palette.secondary.copy(alpha = 0.28f)
+        )
     ) {
         Column(
             modifier = Modifier
@@ -724,20 +835,24 @@ private fun ShieldTabContent(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Filled.Cookie,
+                    imageVector = if (isLoggedIn) Icons.Filled.CheckCircle else Icons.Filled.Cookie,
                     contentDescription = null,
-                    tint = palette.secondary,
+                    tint = if (isLoggedIn) palette.primary else palette.secondary,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Spotify Session & Cookies",
+                        text = if (isLoggedIn) "Signed in to Spotify" else "Spotify Session & Cookies",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "Sign in directly or view, import & export cookies",
+                        text = if (isLoggedIn) {
+                            "Active session detected • Manage or back up cookies"
+                        } else {
+                            "Sign in directly or view, import & export cookies"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -747,24 +862,23 @@ private fun ShieldTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = onOpenInAppLogin,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.secondary,
-                        contentColor = palette.bg
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("google_login_in_app_button")
-                ) {
-                    Text(stringResource(R.string.google_login_button), maxLines = 1)
+                if (!isLoggedIn) {
+                    Button(
+                        onClick = onOpenInAppLogin,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.secondary,
+                            contentColor = palette.bg
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("google_login_in_app_button")
+                    ) {
+                        Text(stringResource(R.string.google_login_button), maxLines = 1)
+                    }
                 }
                 OutlinedButton(
-                    onClick = {
-                        cookieInitialTab = 0
-                        showCookieDialog = true
-                    },
+                    onClick = { showCookieDialog = true },
                     border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.5f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
@@ -778,69 +892,137 @@ private fun ShieldTabContent(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Cookies", color = palette.primary, maxLines = 1)
+                    Text(
+                        text = if (isLoggedIn) "Manage Cookies" else "Cookies",
+                        color = palette.primary,
+                        maxLines = 1
+                    )
                 }
             }
         }
     }
 
-    // 4. Browser Environment
-    SectionLabel("Browser")
-    BlockifyToggleRow(
-        title = stringResource(R.string.auto_orientation_mode),
-        subtitle = stringResource(R.string.auto_orientation_mode_desc),
-        icon = Icons.Filled.ScreenRotation,
-        checked = uiState.autoOrientationMode,
-        onCheckedChange = onToggleAutoOrientation,
-        accentColor = palette.primary,
-        switchTestTag = "toggle_auto_orientation"
-    )
-    BlockifyToggleRow(
-        title = stringResource(R.string.reload_on_orientation_change),
-        subtitle = if (uiState.reloadOnOrientationChange) {
-            stringResource(R.string.reload_on_orientation_change_desc)
-        } else {
-            "Never reloads page when rotating device"
-        },
-        icon = Icons.Filled.Refresh,
-        checked = uiState.reloadOnOrientationChange,
-        onCheckedChange = onToggleReloadOnOrientation,
-        accentColor = palette.secondary,
-        switchTestTag = "toggle_reload_on_orientation"
-    )
-    BlockifyToggleRow(
-        title = stringResource(R.string.desktop_mode),
-        subtitle = if (uiState.autoOrientationMode) {
-            "Auto-managed by screen orientation"
-        } else {
-            stringResource(R.string.desktop_mode_desc)
-        },
-        icon = Icons.Filled.DesktopWindows,
-        checked = uiState.desktopMode,
-        onCheckedChange = { enabled ->
-            if (uiState.autoOrientationMode) onToggleAutoOrientation(false)
-            onToggleDesktopMode(enabled)
-        },
-        accentColor = palette.secondary,
-        switchTestTag = "toggle_desktop_mode"
-    )
-    val hasCustomUa = uiState.customDesktopUa.isNotBlank() || uiState.customMobileUa.isNotBlank()
-    val uaSubtitle = buildString {
-        append(if (hasCustomUa) "Custom UA active" else "Chrome 159 default")
-        if (uiState.customUaHistory.isNotEmpty()) {
-            append(" • ${uiState.customUaHistory.size} saved")
-        } else {
-            append(" • 2026 DRM presets")
+    // 4. Organized Collapsible Sub-Menus
+    SectionLabel("Settings")
+
+    CollapsibleMenuCard(
+        icon = Icons.Filled.FilterList,
+        title = "Ad Blocking & Rules",
+        subtitle = "$enabledListsCount lists • ${NumberFormat.getIntegerInstance().format(activeRulesCount)} rules active",
+        accent = palette.primary,
+        expanded = adBlockExpanded,
+        onToggle = { adBlockExpanded = !adBlockExpanded },
+        testTag = "submenu_ad_blocking"
+    ) {
+        BlockifyToggleRow(
+            title = stringResource(R.string.auto_mute_ads),
+            subtitle = stringResource(R.string.auto_mute_ads_desc),
+            icon = Icons.AutoMirrored.Filled.VolumeOff,
+            checked = uiState.autoMuteAds,
+            onCheckedChange = onToggleAutoMute,
+            switchTestTag = "toggle_auto_mute"
+        )
+        BlockifyToggleRow(
+            title = stringResource(R.string.hide_upgrade_prompts),
+            subtitle = stringResource(R.string.hide_upgrade_prompts_desc),
+            icon = Icons.Filled.VisibilityOff,
+            checked = uiState.cosmeticBlocking,
+            onCheckedChange = onToggleCosmetic,
+            switchTestTag = "toggle_cosmetic"
+        )
+
+        // Nested Rulesets & Recent Activity sub-menu
+        CollapsibleMenuCard(
+            icon = Icons.Outlined.Shield,
+            title = "Filter Rulesets & Activity",
+            subtitle = if (uiState.recentEvents.isEmpty()) {
+                "$enabledListsCount of ${rulesets.size} lists enabled"
+            } else {
+                "$enabledListsCount lists • ${uiState.recentEvents.size} recent blocks"
+            },
+            accent = palette.secondary,
+            expanded = rulesExpanded,
+            onToggle = { rulesExpanded = !rulesExpanded },
+            testTag = "submenu_filter_rules"
+        ) {
+            RulesSectionContent(
+                rulesets = rulesets,
+                recentEvents = uiState.recentEvents,
+                onToggleRuleset = onToggleRuleset
+            )
         }
     }
-    CompactActionRow(
-        icon = Icons.Filled.Tune,
-        title = "Custom User-Agents",
-        subtitle = uaSubtitle,
-        accent = if (hasCustomUa) palette.primary else palette.secondary,
-        onClick = { showUaDialog = true },
-        testTag = "open_custom_ua_card"
-    )
+
+    val hasCustomUa = uiState.customDesktopUa.isNotBlank() || uiState.customMobileUa.isNotBlank()
+    val browserSubtitle = buildString {
+        append(if (uiState.desktopMode) "Desktop" else "Mobile")
+        append(if (uiState.autoOrientationMode) " • Auto-rotate" else " • Locked")
+        if (hasCustomUa) append(" • Custom UA")
+    }
+    CollapsibleMenuCard(
+        icon = Icons.Filled.Language,
+        title = "Browser & Display",
+        subtitle = browserSubtitle,
+        accent = palette.secondary,
+        expanded = browserExpanded,
+        onToggle = { browserExpanded = !browserExpanded },
+        testTag = "submenu_browser_display"
+    ) {
+        BlockifyToggleRow(
+            title = stringResource(R.string.auto_orientation_mode),
+            subtitle = stringResource(R.string.auto_orientation_mode_desc),
+            icon = Icons.Filled.ScreenRotation,
+            checked = uiState.autoOrientationMode,
+            onCheckedChange = onToggleAutoOrientation,
+            accentColor = palette.primary,
+            switchTestTag = "toggle_auto_orientation"
+        )
+        BlockifyToggleRow(
+            title = stringResource(R.string.reload_on_orientation_change),
+            subtitle = if (uiState.reloadOnOrientationChange) {
+                stringResource(R.string.reload_on_orientation_change_desc)
+            } else {
+                "Never reloads page when rotating device"
+            },
+            icon = Icons.Filled.Refresh,
+            checked = uiState.reloadOnOrientationChange,
+            onCheckedChange = onToggleReloadOnOrientation,
+            accentColor = palette.secondary,
+            switchTestTag = "toggle_reload_on_orientation"
+        )
+        BlockifyToggleRow(
+            title = stringResource(R.string.desktop_mode),
+            subtitle = if (uiState.autoOrientationMode) {
+                "Auto-managed by screen orientation"
+            } else {
+                stringResource(R.string.desktop_mode_desc)
+            },
+            icon = Icons.Filled.DesktopWindows,
+            checked = uiState.desktopMode,
+            onCheckedChange = { enabled ->
+                if (uiState.autoOrientationMode) onToggleAutoOrientation(false)
+                onToggleDesktopMode(enabled)
+            },
+            accentColor = palette.secondary,
+            switchTestTag = "toggle_desktop_mode"
+        )
+        val uaSubtitle = buildString {
+            append(if (hasCustomUa) "Custom UA active" else "Chrome 159 default")
+            if (uiState.customUaHistory.isNotEmpty()) {
+                append(" • ${uiState.customUaHistory.size} saved")
+            } else {
+                append(" • 2026 DRM presets")
+            }
+        }
+        CompactActionRow(
+            icon = Icons.Filled.Tune,
+            title = "Custom User-Agents",
+            subtitle = uaSubtitle,
+            accent = if (hasCustomUa) palette.primary else palette.secondary,
+            onClick = { showUaDialog = true },
+            testTag = "open_custom_ua_card"
+        )
+    }
 
     if (showUaDialog) {
         UserAgentEditorDialog(
@@ -859,7 +1041,7 @@ private fun ShieldTabContent(
 
     if (showCookieDialog) {
         CookieManagerDialog(
-            initialTabIndex = cookieInitialTab,
+            initialTabIndex = 0,
             onImport = { raw ->
                 onImportSpotifyCookies(raw)
                 showCookieDialog = false
@@ -909,7 +1091,7 @@ private fun CompactActionRow(
             .clickable { onClick() }
             .testTag(testTag),
         shape = shape,
-        color = palette.surfaceElevated.copy(alpha = 0.92f),
+        color = palette.surface.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, palette.borderSubtle)
     ) {
         Row(
@@ -958,64 +1140,30 @@ private fun CompactActionRow(
 }
 
 @Composable
-private fun RulesTabContent(
+private fun RulesSectionContent(
     rulesets: List<RulesetInfo>,
     recentEvents: List<BlockedEvent>,
     onToggleRuleset: (String, Boolean) -> Unit
 ) {
     val palette = LocalBlockifyPalette.current
-    val totalDomains = rulesets.filter { it.isEnabled }.sumOf { it.ruleCount }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape((palette.cardRadius - 4.dp).coerceAtLeast(12.dp)),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f))
-    ) {
-        Row(
-            modifier = Modifier
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(palette.primary.copy(alpha = 0.14f), palette.surfaceElevated)
-                    )
-                )
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Filled.FilterList, contentDescription = null, tint = palette.primary, modifier = Modifier.size(22.dp))
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = "${NumberFormat.getIntegerInstance().format(totalDomains)} active rules",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = "Bundled ad & tracker filter lists",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-            }
-        }
-    }
-
     rulesets.forEach { ruleset ->
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape((palette.cardRadius - 6.dp).coerceAtLeast(10.dp)),
-            color = palette.surfaceElevated,
+            shape = RoundedCornerShape(12.dp),
+            color = palette.surface,
             border = BorderStroke(1.dp, if (ruleset.isEnabled) palette.primary.copy(alpha = 0.25f) else palette.borderSubtle)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = ruleset.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = palette.textPrimary
                         )
                         Text(
@@ -1027,7 +1175,9 @@ private fun RulesTabContent(
                     Text(
                         text = ruleset.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
+                        color = palette.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1044,43 +1194,44 @@ private fun RulesTabContent(
     if (recentEvents.isEmpty()) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape((palette.cardRadius - 6.dp).coerceAtLeast(10.dp)),
+            shape = RoundedCornerShape(12.dp),
             color = palette.surface,
             border = BorderStroke(1.dp, palette.borderSubtle)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Outlined.Shield, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(26.dp))
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("No ads intercepted yet", style = MaterialTheme.typography.titleSmall, color = palette.textSecondary)
+                Icon(Icons.Outlined.Shield, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("No ads intercepted yet", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
             }
         }
     } else {
         val formatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-        recentEvents.take(10).forEach { event ->
+        recentEvents.take(8).forEach { event ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.borderSubtle)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = if (event.isAdMute) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.Shield,
                         contentDescription = null,
                         tint = if (event.isAdMute) BlockifyAmber else palette.primary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(event.host, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(event.reason, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

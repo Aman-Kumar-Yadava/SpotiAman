@@ -6,20 +6,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ShortcutInfo
-import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.Icon
-import android.os.Build
+import androidx.core.content.ContextCompat
 import com.example.blockify.MainActivity
 import com.example.blockify.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 import kotlin.system.exitProcess
 
 enum class CloakAlias(
@@ -78,21 +70,12 @@ enum class CloakAlias(
     }
 }
 
-data class InstalledAppEntry(
-    val packageName: String,
-    val label: String,
-    val iconBitmap: Bitmap
-)
-
 object CloakManager {
-
-    private const val ACTIVE_ICON_FILE = "cloaked_icon.png"
-    private const val PENDING_ICON_FILE = "cloaked_icon_pending.png"
 
     /**
      * Switches the real launcher icon & name via <activity-alias> entries.
-     * Always enables the target alias FIRST and verifies it succeeded before disabling any others,
-     * so the app can never crash or lose its launcher entry.
+     * Always enables the target alias FIRST before disabling others so the app
+     * can never lose its launcher entry.
      */
     fun applyLauncherCloak(context: Context, target: CloakAlias): Boolean {
         val pm = context.packageManager
@@ -135,62 +118,10 @@ object CloakManager {
         }
     }
 
-    /** Saves a copied installed app's crisp 192px icon as pending so it applies on next restart. */
-    fun savePendingCopiedIcon(context: Context, packageName: String, fallbackBitmap: Bitmap): Boolean {
-        return try {
-            val bmp = try {
-                val appIcon = context.packageManager.getApplicationIcon(packageName)
-                drawableToBitmap(appIcon, 192) ?: fallbackBitmap
-            } catch (_: Throwable) {
-                fallbackBitmap
-            }
-            if (bmp.isRecycled) return false
-            val file = File(context.filesDir, PENDING_ICON_FILE)
-            FileOutputStream(file).use { out ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    /** Promotes pending copied icon PNG into the active icon PNG upon restart. */
-    fun promotePendingIcon(context: Context) {
-        try {
-            val pending = File(context.filesDir, PENDING_ICON_FILE)
-            val active = File(context.filesDir, ACTIVE_ICON_FILE)
-            if (pending.exists()) {
-                pending.copyTo(active, overwrite = true)
-                pending.delete()
-            }
-        } catch (_: Exception) {
-            // Safe ignore
-        }
-    }
-
-    /** Loads the active copied app icon bitmap persisted in internal storage (if any). */
-    fun loadActiveCopiedIcon(context: Context): Bitmap? {
-        return try {
-            val active = File(context.filesDir, ACTIVE_ICON_FILE)
-            if (!active.exists()) return null
-            BitmapFactory.decodeFile(active.absolutePath)
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    /** Removes persisted copied icon files when restoring default Blockify identity. */
-    fun clearCopiedIcons(context: Context) {
-        runCatching { File(context.filesDir, ACTIVE_ICON_FILE).delete() }
-        runCatching { File(context.filesDir, PENDING_ICON_FILE).delete() }
-    }
-
     /** Renders a built-in CloakAlias icon (supports both PNG and vector drawables) as a Bitmap. */
     fun loadAliasIconBitmap(context: Context, alias: CloakAlias): Bitmap? {
         return try {
-            val drawable = androidx.core.content.ContextCompat.getDrawable(context, alias.previewIconRes)
-                ?: return null
+            val drawable = ContextCompat.getDrawable(context, alias.previewIconRes) ?: return null
             drawableToBitmap(drawable, 128)
         } catch (_: Throwable) {
             null
@@ -199,7 +130,7 @@ object CloakManager {
 
     /**
      * Updates Android's Recent Apps / App Switcher icon & title dynamically so the app
-     * wears the applied cloak name and copied app icon immediately after restart.
+     * wears the applied cloak name and icon immediately after restart.
      */
     @Suppress("DEPRECATION")
     fun applyTaskDescription(activity: Activity, label: String, iconBitmap: Bitmap?) {
@@ -233,104 +164,6 @@ object CloakManager {
         }
         activity.finishAffinity()
         exitProcess(0)
-    }
-
-    /**
-     * Queries installed launcher apps (using Play-policy compliant <queries> MAIN/LAUNCHER filter)
-     * and returns lightweight icon thumbnails (96x96) and app labels to avoid OOM on devices with many apps.
-     */
-    suspend fun loadInstalledApps(context: Context): List<InstalledAppEntry> = withContext(Dispatchers.IO) {
-        val pm = context.packageManager
-        val intent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
-        val resolveInfos = try {
-            pm.queryIntentActivities(intent, 0)
-        } catch (_: Throwable) {
-            emptyList()
-        }
-        val seen = mutableSetOf<String>()
-        resolveInfos
-            .asSequence()
-            .filter { info ->
-                val pkg = info.activityInfo?.packageName ?: return@filter false
-                pkg != context.packageName && seen.add(pkg)
-            }
-            .mapNotNull { info ->
-                try {
-                    val pkg = info.activityInfo.packageName
-                    val label = info.loadLabel(pm).toString().trim().ifBlank { return@mapNotNull null }
-                    val drawable = info.loadIcon(pm) ?: return@mapNotNull null
-                    val thumb = drawableToBitmap(drawable, 96) ?: return@mapNotNull null
-                    InstalledAppEntry(
-                        packageName = pkg,
-                        label = label,
-                        iconBitmap = thumb
-                    )
-                } catch (_: Throwable) {
-                    null
-                }
-            }
-            .sortedBy { it.label.lowercase() }
-            .toList()
-    }
-
-    /**
-     * Pins a disguised home-screen shortcut wearing the chosen app's exact icon and name.
-     */
-    fun pinCloakedShortcut(
-        context: Context,
-        packageName: String,
-        shortcutId: String,
-        label: String,
-        fallbackBitmap: Bitmap,
-        onResult: (Boolean, String) -> Unit
-    ) {
-        try {
-            val shortcutManager = context.getSystemService(ShortcutManager::class.java)
-            if (shortcutManager == null || !shortcutManager.isRequestPinShortcutSupported) {
-                onResult(false, "Your launcher does not support pinned shortcuts")
-                return
-            }
-
-            val pinBitmap = try {
-                val appIcon = context.packageManager.getApplicationIcon(packageName)
-                drawableToBitmap(appIcon, 192) ?: fallbackBitmap
-            } catch (_: Throwable) {
-                fallbackBitmap
-            }
-
-            if (pinBitmap.isRecycled) {
-                onResult(false, "Could not read app icon — please try again")
-                return
-            }
-
-            val launchIntent = Intent(context, MainActivity::class.java).apply {
-                action = Intent.ACTION_VIEW
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
-            val safeId = shortcutId.replace(Regex("[^a-zA-Z0-9_]"), "_").take(48).ifBlank { "app" }
-            val safeShort = label.trim().take(24).ifBlank { "App" }
-            val safeLong = label.trim().take(40).ifBlank { "App" }
-
-            val shortcut = ShortcutInfo.Builder(context, "cloak_$safeId")
-                .setShortLabel(safeShort)
-                .setLongLabel(safeLong)
-                .setIcon(Icon.createWithBitmap(pinBitmap))
-                .setIntent(launchIntent)
-                .build()
-
-            val requested = shortcutManager.requestPinShortcut(shortcut, null)
-            if (requested) {
-                onResult(true, "Shortcut \"$safeShort\" sent to your home screen")
-            } else {
-                onResult(false, "Could not request shortcut pin on this launcher")
-            }
-        } catch (_: Exception) {
-            onResult(false, "Could not create shortcut on this device")
-        }
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap? {

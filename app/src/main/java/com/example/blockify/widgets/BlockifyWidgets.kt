@@ -12,6 +12,8 @@ import android.graphics.Canvas
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.view.KeyEvent
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.example.blockify.MainActivity
@@ -24,16 +26,47 @@ import com.example.blockify.media.PlaybackBus
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         PlaybackBus.init(context)
-        when (intent.action) {
-            ACTION_PLAY_PAUSE -> PlaybackBus.dispatch(MediaCommand.PlayPause)
-            ACTION_NEXT -> PlaybackBus.dispatch(MediaCommand.Next)
-            ACTION_PREV -> PlaybackBus.dispatch(MediaCommand.Previous)
-            ACTION_TOGGLE_SHIELD -> PlaybackBus.dispatch(MediaCommand.ToggleShield)
+        val cmd: MediaCommand? = when (intent.action) {
+            ACTION_PLAY_PAUSE -> MediaCommand.PlayPause
+            ACTION_PLAY -> MediaCommand.Play
+            ACTION_PAUSE -> MediaCommand.Pause
+            ACTION_NEXT -> MediaCommand.Next
+            ACTION_PREV -> MediaCommand.Previous
+            ACTION_TOGGLE_SHIELD -> MediaCommand.ToggleShield
+            Intent.ACTION_MEDIA_BUTTON -> {
+                @Suppress("DEPRECATION")
+                val keyEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                } else {
+                    intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                }
+                if (keyEvent?.action != KeyEvent.ACTION_DOWN) return
+                when (keyEvent.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> MediaCommand.Play
+                    KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> MediaCommand.Pause
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> MediaCommand.PlayPause
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> MediaCommand.Next
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> MediaCommand.Previous
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ->
+                        MediaCommand.SeekTo(PlaybackBus.snapshot.value.positionMs + 10_000L)
+                    KeyEvent.KEYCODE_MEDIA_REWIND ->
+                        MediaCommand.SeekTo((PlaybackBus.snapshot.value.positionMs - 10_000L).coerceAtLeast(0L))
+                    else -> null
+                }
+            }
+            else -> null
+        }
+        cmd ?: return
+        PlaybackBus.dispatch(cmd)
+        if (cmd != MediaCommand.ToggleShield) {
+            BlockifyMediaService.sync(context)
         }
     }
 
     companion object {
         const val ACTION_PLAY_PAUSE = "com.example.blockify.ACTION_PLAY_PAUSE"
+        const val ACTION_PLAY = "com.example.blockify.ACTION_PLAY"
+        const val ACTION_PAUSE = "com.example.blockify.ACTION_PAUSE"
         const val ACTION_NEXT = "com.example.blockify.ACTION_NEXT"
         const val ACTION_PREV = "com.example.blockify.ACTION_PREV"
         const val ACTION_TOGGLE_SHIELD = "com.example.blockify.ACTION_TOGGLE_SHIELD"
@@ -69,6 +102,26 @@ object BlockifyWidgetUpdater {
             updateProvider(context, manager, ControlPillWidget::class.java, effective)
         } catch (_: Exception) {
             // Safe fallback if launcher widget binder is unavailable
+        }
+    }
+
+    /**
+     * Lightweight Binder-friendly tick updating only elapsed time & progress bar on
+     * NowPlayingCardWidget while ViewFlipper drives animations natively in the launcher.
+     */
+    fun updateProgressOnly(context: Context, snapshot: NowPlayingSnapshot) {
+        try {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val ids = manager.getAppWidgetIds(ComponentName(context, NowPlayingCardWidget::class.java))
+            if (ids.isEmpty()) return
+            val partial = RemoteViews(context.packageName, R.layout.widget_now_playing_card).apply {
+                setProgressBar(R.id.widget_progress, 100, snapshot.progressPercent, false)
+                setTextViewText(R.id.widget_time_elapsed, PlaybackBus.formatDurationMs(snapshot.positionMs))
+                setTextViewText(R.id.widget_time_total, PlaybackBus.formatDurationMs(snapshot.durationMs))
+            }
+            manager.partiallyUpdateAppWidget(ids, partial)
+        } catch (_: Exception) {
+            // Avoid crashing if launcher rejects partial update
         }
     }
 
@@ -263,7 +316,6 @@ object BlockifyWidgetUpdater {
             darkColor = snapshot.dominantDarkColor,
             midColor = snapshot.dominantMidColor,
             accentColor = snapshot.accentColor,
-            wavePhase = snapshot.wavePhase,
             isPlaying = snapshot.isPlaying,
             cacheSlot = cacheSlot
         )
@@ -271,14 +323,8 @@ object BlockifyWidgetUpdater {
     }
 
     private fun bindWaveBars(views: RemoteViews, snapshot: NowPlayingSnapshot) {
-        val bars = WidgetVisuals.renderEqWaveBars(
-            widthPx = 64,
-            heightPx = 44,
-            phase = snapshot.wavePhase,
-            accentColor = snapshot.accentColor,
-            isPlaying = snapshot.isPlaying
-        )
-        views.setImageViewBitmap(R.id.widget_wave_bars, bars)
+        views.setViewVisibility(R.id.widget_wave_flipper, if (snapshot.isPlaying) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_wave_static, if (snapshot.isPlaying) View.GONE else View.VISIBLE)
     }
 
     private fun bindArtwork(context: Context, views: RemoteViews, snapshot: NowPlayingSnapshot, circle: Boolean = false) {
@@ -339,15 +385,9 @@ object BlockifyWidgetUpdater {
             applyGradientBackdrop(this, snapshot, 680, 340, 48f, "card")
             setTextViewText(R.id.widget_title, snapshot.title)
             setTextViewText(R.id.widget_artist, snapshot.artist)
-            val waveProgress = WidgetVisuals.renderWaveProgress(
-                widthPx = 560,
-                heightPx = 38,
-                progressFraction = if (snapshot.durationMs > 0L) snapshot.progressFraction else if (snapshot.isPlaying) 0.42f else 0f,
-                phase = snapshot.wavePhase,
-                accentColor = snapshot.accentColor,
-                isPlaying = snapshot.isPlaying
-            )
-            setImageViewBitmap(R.id.widget_wave_progress, waveProgress)
+            setViewVisibility(R.id.widget_wave_ribbon_flipper, if (snapshot.isPlaying) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_wave_ribbon_static, if (snapshot.isPlaying) View.GONE else View.VISIBLE)
+            setProgressBar(R.id.widget_progress, 100, snapshot.progressPercent, false)
             setTextViewText(R.id.widget_time_elapsed, PlaybackBus.formatDurationMs(snapshot.positionMs))
             setTextViewText(R.id.widget_time_total, PlaybackBus.formatDurationMs(snapshot.durationMs))
             setImageViewResource(R.id.widget_btn_play_pause, playIcon(snapshot))

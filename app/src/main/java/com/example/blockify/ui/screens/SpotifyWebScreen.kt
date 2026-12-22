@@ -3,6 +3,8 @@ package com.example.blockify.ui.screens
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -126,6 +128,7 @@ private fun isAuthHost(host: String?): Boolean {
 
 class WebPlayerController {
     var webView: WebView? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun loadUrl(url: String) {
         webView?.loadUrl(url)
@@ -160,34 +163,170 @@ class WebPlayerController {
         }
     }
 
-    // Dispatched via self-contained IIFE with zero persistent window.* globals
-    fun sendMediaCommand(command: MediaCommand) {
-        val script = when (command) {
-            MediaCommand.PlayPause -> """
+    fun sendMediaCommand(command: MediaCommand): Boolean {
+        val wv = webView ?: return false
+        val script = buildMediaCommandJs(command) ?: return false
+        val runJs = Runnable {
+            runCatching {
+                wv.resumeTimers()
+                wv.evaluateJavascript(script, null)
+            }
+            val syncJs = "(function(){var s=window[Symbol.for('__sa_media_sync')];if(s&&s.forceReport)s.forceReport();})();"
+            mainHandler.postDelayed({ runCatching { wv.evaluateJavascript(syncJs, null) } }, 320L)
+            mainHandler.postDelayed({ runCatching { wv.evaluateJavascript(syncJs, null) } }, 950L)
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runJs.run()
+        } else {
+            mainHandler.post(runJs)
+        }
+        return true
+    }
+
+    private fun buildMediaCommandJs(command: MediaCommand): String? {
+        return when (command) {
+            MediaCommand.Play -> buildPlayPauseJs("play")
+            MediaCommand.Pause -> buildPlayPauseJs("pause")
+            MediaCommand.PlayPause -> buildPlayPauseJs("toggle")
+            MediaCommand.Next -> """
                 (function(){
-                    var b=document.querySelector('[data-testid="control-button-playpause"]');
-                    if(b){b.click();return;}
-                    var m=document.querySelector('audio,video');
-                    if(m){if(m.paused)m.play();else m.pause();}
+                    try{
+                        var h=window[Symbol.for('__sa_mh')];
+                        if(h&&typeof h.nexttrack==='function'){h.nexttrack();return 'mh';}
+                    }catch(e){}
+                    var sels=[
+                        '[data-testid="control-button-skip-forward"]',
+                        'button[data-testid*="skip-forward"]',
+                        'button[aria-label*="Next" i]',
+                        'button[title*="Next" i]'
+                    ];
+                    for(var i=0;i<sels.length;i++){
+                        var b=document.querySelector(sels[i]);
+                        if(b&&!b.disabled){b.click();return 'dom';}
+                    }
+                    try{
+                        document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight',ctrlKey:true,bubbles:true}));
+                    }catch(e){}
+                    return 'key';
                 })();
             """.trimIndent()
-            MediaCommand.Next ->
-                "(function(){var n=document.querySelector('[data-testid=\"control-button-skip-forward\"]');if(n)n.click();})();"
-            MediaCommand.Previous ->
-                "(function(){var p=document.querySelector('[data-testid=\"control-button-skip-back\"]');if(p)p.click();})();"
-            is MediaCommand.SeekTo ->
-                "(function(){var m=document.querySelector('audio,video');if(m&&isFinite(m.duration)&&m.duration>0)m.currentTime=Math.min(m.duration,Math.max(0,${command.positionMs}/1000));})();"
+            MediaCommand.Previous -> """
+                (function(){
+                    try{
+                        var h=window[Symbol.for('__sa_mh')];
+                        if(h&&typeof h.previoustrack==='function'){h.previoustrack();return 'mh';}
+                    }catch(e){}
+                    var sels=[
+                        '[data-testid="control-button-skip-back"]',
+                        'button[data-testid*="skip-back"]',
+                        'button[aria-label*="Previous" i]',
+                        'button[title*="Previous" i]'
+                    ];
+                    for(var i=0;i<sels.length;i++){
+                        var b=document.querySelector(sels[i]);
+                        if(b&&!b.disabled){b.click();return 'dom';}
+                    }
+                    try{
+                        document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',code:'ArrowLeft',ctrlKey:true,bubbles:true}));
+                    }catch(e){}
+                    var m=document.querySelector('audio,video');
+                    if(m){try{m.currentTime=0;}catch(e){}}
+                    return 'fallback';
+                })();
+            """.trimIndent()
+            is MediaCommand.SeekTo -> {
+                val safeMs = command.positionMs.coerceAtLeast(0L)
+                """
+                (function(){
+                    var sec=${safeMs}/1000.0;
+                    try{
+                        var h=window[Symbol.for('__sa_mh')];
+                        if(h&&typeof h.seekto==='function'){h.seekto({seekTime:sec,fastSeek:false});return 'mh';}
+                    }catch(e){}
+                    var dur=0;
+                    var durEl=document.querySelector('[data-testid="playback-duration"]');
+                    if(durEl&&durEl.textContent){
+                        var p=durEl.textContent.trim().split(':').map(Number);
+                        if(p.length===2&&!p.some(isNaN))dur=p[0]*60+p[1];
+                        else if(p.length===3&&!p.some(isNaN))dur=p[0]*3600+p[1]*60+p[2];
+                    }
+                    var m=document.querySelector('audio,video');
+                    if((!dur||!isFinite(dur))&&m&&isFinite(m.duration)&&m.duration>0)dur=m.duration;
+                    if(dur>0){
+                        var frac=Math.min(1,Math.max(0,sec/dur));
+                        var range=document.querySelector('[data-testid="playback-progressbar"] input[type="range"], [data-testid="now-playing-bar"] input[type="range"]');
+                        if(range){
+                            try{
+                                var maxV=parseFloat(range.max)||dur;
+                                var val=frac*maxV;
+                                var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;
+                                setter.call(range,String(val));
+                                range.dispatchEvent(new Event('input',{bubbles:true}));
+                                range.dispatchEvent(new Event('change',{bubbles:true}));
+                                return 'range';
+                            }catch(e){}
+                        }
+                        var bar=document.querySelector('[data-testid="playback-progressbar"], [data-testid="progress-bar"]');
+                        if(bar){
+                            try{
+                                var rect=bar.getBoundingClientRect();
+                                if(rect.width>0){
+                                    var cx=rect.left+rect.width*frac;
+                                    var cy=rect.top+rect.height/2;
+                                    ['pointerdown','mousedown','mouseup','pointerup','click'].forEach(function(ev){
+                                        bar.dispatchEvent(new MouseEvent(ev,{bubbles:true,cancelable:true,clientX:cx,clientY:cy}));
+                                    });
+                                    return 'bar';
+                                }
+                            }catch(e){}
+                        }
+                    }
+                    if(m&&isFinite(m.duration)&&m.duration>0){
+                        try{m.currentTime=Math.min(m.duration,Math.max(0,sec));return 'media';}catch(e){}
+                    }
+                    return 'none';
+                })();
+                """.trimIndent()
+            }
             MediaCommand.ToggleShield -> null
         }
-        if (script != null) {
-            webView?.post {
-                webView?.evaluateJavascript(script, null)
-                webView?.postDelayed({
-                    val sync = "(function(){var s=window[Symbol.for('__sa_media_sync')];if(s&&s.forceReport)s.forceReport();})();"
-                    webView?.evaluateJavascript(sync, null)
-                }, 320L)
-            }
-        }
+    }
+
+    private fun buildPlayPauseJs(mode: String): String {
+        return """
+            (function(){
+                var mode='$mode';
+                var h=window[Symbol.for('__sa_mh')];
+                var btn=document.querySelector('[data-testid="control-button-playpause"]');
+                var aria=btn?(btn.getAttribute('aria-label')||'').toLowerCase():'';
+                var m=document.querySelector('audio,video');
+                var isPlaying=false;
+                if(aria.indexOf('pause')!==-1){isPlaying=true;}
+                else if(aria.indexOf('play')!==-1){isPlaying=false;}
+                else if(navigator.mediaSession&&navigator.mediaSession.playbackState==='playing'){isPlaying=true;}
+                else if(navigator.mediaSession&&navigator.mediaSession.playbackState==='paused'){isPlaying=false;}
+                else if(m){isPlaying=!m.paused&&!m.ended;}
+                var wantPlay=(mode==='play')?true:(mode==='pause')?false:!isPlaying;
+                try{
+                    if(wantPlay&&h&&typeof h.play==='function'){h.play();return 'mh-play';}
+                    if(!wantPlay&&h&&typeof h.pause==='function'){h.pause();return 'mh-pause';}
+                }catch(e){}
+                if(btn&&!btn.disabled){
+                    if((wantPlay&&!isPlaying)||(!wantPlay&&isPlaying)){
+                        btn.click();return 'dom-main';
+                    }
+                    return 'noop';
+                }
+                var alt=wantPlay
+                    ?document.querySelector('button[aria-label="Play" i], button[aria-label^="Play " i], [data-testid="play-button"]')
+                    :document.querySelector('button[aria-label="Pause" i], button[aria-label^="Pause " i]');
+                if(alt&&!alt.disabled){alt.click();return 'dom-alt';}
+                if(m){
+                    try{if(wantPlay)m.play();else m.pause();return 'media';}catch(e){}
+                }
+                return 'none';
+            })();
+        """.trimIndent()
     }
 }
 
@@ -306,21 +445,27 @@ fun SpotifyWebScreen(
         }
     }
 
-    // Wire Notification Player & 5 Home Screen Widgets commands into the live Spotify Web player
-    LaunchedEffect(Unit) {
-        PlaybackBus.commands.collect { cmd ->
-            controller.sendMediaCommand(cmd)
-        }
-    }
-
-    // Re-push live metadata whenever a widget is newly added or updated on the home screen
-    LaunchedEffect(Unit) {
-        PlaybackBus.refreshRequests.collect {
-            val wv = controller.webView ?: return@collect
-            val url = wv.url ?: return@collect
-            if (!isAuthOrLoginUrl(url) && AdBlockEngine.extractDisplayHost(url) == "open.spotify.com") {
-                wv.evaluateJavascript(viewModel.adBlockEngine.buildMediaSyncScript(), null)
+    // Direct process-wide bridge so Notification, System Media Player, Bluetooth, and Widgets
+    // execute immediately on the Main Looper even when the app is backgrounded or screen-locked.
+    DisposableEffect(controller) {
+        val mediaExecutor: (MediaCommand) -> Boolean = { cmd -> controller.sendMediaCommand(cmd) }
+        val refreshExecutor: () -> Unit = {
+            val wv = controller.webView
+            val url = wv?.url
+            if (wv != null && !url.isNullOrBlank() &&
+                !isAuthOrLoginUrl(url) && AdBlockEngine.extractDisplayHost(url) == "open.spotify.com"
+            ) {
+                runCatching {
+                    wv.resumeTimers()
+                    wv.evaluateJavascript(currentViewModel.adBlockEngine.buildMediaSyncScript(), null)
+                }
             }
+        }
+        PlaybackBus.attachMediaExecutor(mediaExecutor)
+        PlaybackBus.attachRefreshExecutor(refreshExecutor)
+        onDispose {
+            PlaybackBus.detachMediaExecutor(mediaExecutor)
+            PlaybackBus.detachRefreshExecutor(refreshExecutor)
         }
     }
 
@@ -535,6 +680,17 @@ fun SpotifyWebScreen(
                         }
                     }
 
+                    // Capture Spotify's native MediaSession action handlers before page JS executes
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                        runCatching {
+                            WebViewCompat.addDocumentStartJavaScript(
+                                webViewInstance,
+                                currentViewModel.adBlockEngine.buildMediaControlHookScript(),
+                                setOf("https://open.spotify.com")
+                            )
+                        }
+                    }
+
                     // Origin-restricted WebMessageListener (invisible outside open.spotify.com);
                     // falls back to neutral @JavascriptInterface only on older WebViews.
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -649,17 +805,25 @@ fun SpotifyWebScreen(
                             super.onPageStarted(view, url, favicon)
                             if (!url.isNullOrBlank()) {
                                 currentViewModel.onPageStarted(url)
-                                if (!isAuthOrLoginUrl(url) &&
-                                    currentViewModel.uiState.value.userScripts.any {
-                                        it.isEnabled && it.runAt == ScriptRunAt.DOCUMENT_START
+                                if (!isAuthOrLoginUrl(url)) {
+                                    val host = AdBlockEngine.extractDisplayHost(url)
+                                    if (host == "open.spotify.com") {
+                                        view?.evaluateJavascript(
+                                            currentViewModel.adBlockEngine.buildMediaControlHookScript(),
+                                            null
+                                        )
                                     }
-                                ) {
-                                    val startJs = currentViewModel.getUserScriptInjectionJs(
-                                        url,
-                                        ScriptRunAt.DOCUMENT_START
-                                    )
-                                    if (startJs.isNotEmpty()) {
-                                        view?.evaluateJavascript(startJs, null)
+                                    if (currentViewModel.uiState.value.userScripts.any {
+                                            it.isEnabled && it.runAt == ScriptRunAt.DOCUMENT_START
+                                        }
+                                    ) {
+                                        val startJs = currentViewModel.getUserScriptInjectionJs(
+                                            url,
+                                            ScriptRunAt.DOCUMENT_START
+                                        )
+                                        if (startJs.isNotEmpty()) {
+                                            view?.evaluateJavascript(startJs, null)
+                                        }
                                     }
                                 }
                             }

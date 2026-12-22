@@ -21,8 +21,8 @@
     <string name="ad_break_muted">Ad break detected — audio muted</string>
     <string name="update_notice_title">Blockify Engine Active</string>
     <string name="update_notice_body">Bundled rules and scripts from Blockify v1.9.9.2 are running natively inside the Spotify Web player.</string>
-    <string name="tab_shield">Shield</string>
-    <string name="tab_themes">Themes</string>
+    <string name="tab_shield">Home</string>
+    <string name="tab_themes">Appearance</string>
     <string name="tab_scripts">Scripts</string>
     <string name="tab_rules">Rules</string>
     <string name="tab_help">About</string>

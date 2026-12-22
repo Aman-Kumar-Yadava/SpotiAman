@@ -108,6 +108,12 @@ object ChromeLoginHelper {
     }
 
     /**
+     * Returns true when WebView holds a live Spotify session cookie (`sp_dc`).
+     */
+    fun isSpotifyLoggedIn(): Boolean =
+        !getSpotifyCookieMap()["sp_dc"].isNullOrBlank()
+
+    /**
      * Exports live Spotify cookies as a Cookie-Editor compatible JSON array string.
      */
     fun exportSpotifyCookiesJson(cookies: Map<String, String> = getSpotifyCookieMap()): String {

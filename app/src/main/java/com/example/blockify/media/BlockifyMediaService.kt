@@ -13,12 +13,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import com.example.blockify.MainActivity
 import com.example.blockify.R
@@ -50,6 +53,7 @@ class BlockifyMediaService : Service() {
     private lateinit var notificationManager: NotificationManager
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var waveLoopJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -57,15 +61,100 @@ class BlockifyMediaService : Service() {
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannel(this, notificationManager)
 
+        val mediaButtonReceiver = ComponentName(this, WidgetActionReceiver::class.java)
+        val mediaButtonIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+            component = mediaButtonReceiver
+        }
+        val mediaButtonPending = PendingIntent.getBroadcast(
+            this,
+            199,
+            mediaButtonIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         mediaSession = MediaSession(this, "SpotiAmanMediaSession").apply {
+            setPlaybackToLocal(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { setMediaButtonBroadcastReceiver(mediaButtonReceiver) }
+            } else {
+                @Suppress("DEPRECATION")
+                runCatching { setMediaButtonReceiver(mediaButtonPending) }
+            }
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() = PlaybackBus.dispatch(MediaCommand.PlayPause)
-                override fun onPause() = PlaybackBus.dispatch(MediaCommand.PlayPause)
-                override fun onSkipToNext() = PlaybackBus.dispatch(MediaCommand.Next)
-                override fun onSkipToPrevious() = PlaybackBus.dispatch(MediaCommand.Previous)
-                override fun onSeekTo(pos: Long) = PlaybackBus.dispatch(MediaCommand.SeekTo(pos))
+                override fun onPlay() = dispatchAndRefresh(MediaCommand.Play)
+                override fun onPause() = dispatchAndRefresh(MediaCommand.Pause)
+                override fun onStop() = dispatchAndRefresh(MediaCommand.Pause)
+                override fun onSkipToNext() = dispatchAndRefresh(MediaCommand.Next)
+                override fun onSkipToPrevious() = dispatchAndRefresh(MediaCommand.Previous)
+                override fun onSeekTo(pos: Long) = dispatchAndRefresh(MediaCommand.SeekTo(pos))
+                override fun onFastForward() =
+                    dispatchAndRefresh(MediaCommand.SeekTo(PlaybackBus.snapshot.value.positionMs + 10_000L))
+                override fun onRewind() =
+                    dispatchAndRefresh(MediaCommand.SeekTo((PlaybackBus.snapshot.value.positionMs - 10_000L).coerceAtLeast(0L)))
+                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                    val keyEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                    }
+                    if (keyEvent?.action != KeyEvent.ACTION_DOWN) return super.onMediaButtonEvent(mediaButtonIntent)
+                    return when (keyEvent.keyCode) {
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> { dispatchAndRefresh(MediaCommand.Play); true }
+                        KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> { dispatchAndRefresh(MediaCommand.Pause); true }
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { dispatchAndRefresh(MediaCommand.PlayPause); true }
+                        KeyEvent.KEYCODE_MEDIA_NEXT -> { dispatchAndRefresh(MediaCommand.Next); true }
+                        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { dispatchAndRefresh(MediaCommand.Previous); true }
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { onFastForward(); true }
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> { onRewind(); true }
+                        else -> super.onMediaButtonEvent(mediaButtonIntent)
+                    }
+                }
             })
             isActive = true
+        }
+    }
+
+    private fun dispatchAndRefresh(command: MediaCommand) {
+        PlaybackBus.dispatch(command)
+        val snap = PlaybackBus.snapshot.value
+        updateMediaSession(snap)
+        updateWakeLock(snap.isPlaying)
+        if (canPostNotifications(this)) {
+            runCatching {
+                notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildNotification(this, snap, mediaSession.sessionToken)
+                )
+            }
+        }
+        BlockifyWidgetUpdater.updateAll(this, snap)
+        manageWaveLoop(snap.isPlaying)
+    }
+
+    private fun updateWakeLock(isPlaying: Boolean) {
+        try {
+            if (isPlaying) {
+                if (wakeLock == null) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SpotiAman:PlaybackWakeLock")
+                        ?.apply { setReferenceCounted(false) }
+                }
+                if (wakeLock?.isHeld == false) {
+                    wakeLock?.acquire(4 * 60 * 60 * 1000L)
+                }
+            } else {
+                if (wakeLock?.isHeld == true) {
+                    wakeLock?.release()
+                }
+            }
+        } catch (_: Exception) {
+            // Safe fallback if OEM restricts wake locks
         }
     }
 
@@ -107,6 +196,7 @@ class BlockifyMediaService : Service() {
         }
 
         BlockifyWidgetUpdater.updateAll(this, snapshot)
+        updateWakeLock(snapshot.isPlaying)
         manageWaveLoop(snapshot.isPlaying)
         return START_STICKY
     }
@@ -119,15 +209,14 @@ class BlockifyMediaService : Service() {
         if (waveLoopJob?.isActive == true) return
         waveLoopJob = serviceScope.launch {
             while (isActive) {
-                delay(550L)
+                delay(2500L)
                 val snap = PlaybackBus.snapshot.value
                 if (!snap.isPlaying) break
                 val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
                 val interactive = pm?.isInteractive ?: true
                 if (interactive && hasAnyPinnedWidget(this@BlockifyMediaService)) {
-                    PlaybackBus.advanceWavePhase(0.62f)
-                    val updated = PlaybackBus.snapshot.value
-                    BlockifyWidgetUpdater.updateAll(this@BlockifyMediaService, updated)
+                    PlaybackBus.advancePosition(2500L)
+                    BlockifyWidgetUpdater.updateProgressOnly(this@BlockifyMediaService, PlaybackBus.snapshot.value)
                 }
             }
         }
@@ -140,16 +229,20 @@ class BlockifyMediaService : Service() {
 
     private fun updateMediaSession(snapshot: NowPlayingSnapshot) {
         val stateCode = if (snapshot.isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+        val speed = if (snapshot.isPlaying) 1f else 0f
         val playbackState = PlaybackState.Builder()
             .setActions(
                 PlaybackState.ACTION_PLAY or
                     PlaybackState.ACTION_PAUSE or
+                    PlaybackState.ACTION_STOP or
                     PlaybackState.ACTION_PLAY_PAUSE or
                     PlaybackState.ACTION_SKIP_TO_NEXT or
                     PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-                    PlaybackState.ACTION_SEEK_TO
+                    PlaybackState.ACTION_SEEK_TO or
+                    PlaybackState.ACTION_FAST_FORWARD or
+                    PlaybackState.ACTION_REWIND
             )
-            .setState(stateCode, snapshot.positionMs, if (snapshot.isPlaying) 1f else 0f)
+            .setState(stateCode, snapshot.positionMs, speed, SystemClock.elapsedRealtime())
             .build()
         mediaSession.setPlaybackState(playbackState)
 
@@ -167,6 +260,7 @@ class BlockifyMediaService : Service() {
 
     override fun onDestroy() {
         stopWaveLoop()
+        updateWakeLock(false)
         serviceScope.cancel()
         mediaSession.isActive = false
         mediaSession.release()
@@ -225,7 +319,12 @@ class BlockifyMediaService : Service() {
             )
 
             val prevPending = actionPendingIntent(context, WidgetActionReceiver.ACTION_PREV, 101)
-            val playPausePending = actionPendingIntent(context, WidgetActionReceiver.ACTION_PLAY_PAUSE, 102)
+            val playPauseActionName = if (snapshot.isPlaying) {
+                WidgetActionReceiver.ACTION_PAUSE
+            } else {
+                WidgetActionReceiver.ACTION_PLAY
+            }
+            val playPausePending = actionPendingIntent(context, playPauseActionName, 102)
             val nextPending = actionPendingIntent(context, WidgetActionReceiver.ACTION_NEXT, 103)
 
             val playPauseIconRes = if (snapshot.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play

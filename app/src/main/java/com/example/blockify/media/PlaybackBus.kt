@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 sealed class MediaCommand {
+    data object Play : MediaCommand()
+    data object Pause : MediaCommand()
     data object PlayPause : MediaCommand()
     data object Next : MediaCommand()
     data object Previous : MediaCommand()
@@ -95,6 +99,40 @@ object PlaybackBus {
     @Volatile
     private var cachedPalette: AlbumPalette = AlbumPalette()
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var mediaExecutor: ((MediaCommand) -> Boolean)? = null
+
+    /**
+     * Registers a direct process-wide executor bound to the live Spotify WebView so
+     * notification, lockscreen, Bluetooth, and widget controls execute immediately
+     * on the main thread even when the Activity is stopped or in the background.
+     */
+    fun attachMediaExecutor(executor: (MediaCommand) -> Boolean) {
+        mediaExecutor = executor
+    }
+
+    fun detachMediaExecutor(executor: (MediaCommand) -> Boolean) {
+        if (mediaExecutor === executor) {
+            mediaExecutor = null
+        }
+    }
+
+    /** Executes a metadata refresh request directly without waiting for Compose frame ticks. */
+    @Volatile
+    private var refreshExecutor: (() -> Unit)? = null
+
+    fun attachRefreshExecutor(executor: () -> Unit) {
+        refreshExecutor = executor
+    }
+
+    fun detachRefreshExecutor(executor: () -> Unit) {
+        if (refreshExecutor === executor) {
+            refreshExecutor = null
+        }
+    }
+
     /**
      * Hydrates the latest persisted song metadata & cached album cover so newly placed widgets
      * and the notification player always stay in sync—even after process death.
@@ -153,11 +191,60 @@ object PlaybackBus {
     }
 
     fun dispatch(command: MediaCommand) {
+        // Optimistic immediate state update so notification, lockscreen, and widgets respond instantly
+        when (command) {
+            MediaCommand.Play -> applyOptimisticPlayback(isPlaying = true)
+            MediaCommand.Pause -> applyOptimisticPlayback(isPlaying = false)
+            MediaCommand.PlayPause -> applyOptimisticPlayback(isPlaying = !_snapshot.value.isPlaying)
+            is MediaCommand.SeekTo -> applyOptimisticSeek(command.positionMs)
+            MediaCommand.Next, MediaCommand.Previous, MediaCommand.ToggleShield -> Unit
+        }
+
+        // Always emit for listeners (e.g. ViewModel ToggleShield)
         _commands.tryEmit(command)
+
+        // Bypass paused Compose LaunchedEffect / stopped View queues by executing directly on Main Looper
+        if (command != MediaCommand.ToggleShield) {
+            val exec = mediaExecutor
+            if (exec != null) {
+                val runCmd = Runnable { runCatching { exec(command) } }
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    runCmd.run()
+                } else {
+                    mainHandler.post(runCmd)
+                }
+            }
+        }
+    }
+
+    private fun applyOptimisticPlayback(isPlaying: Boolean) {
+        val current = _snapshot.value
+        if (current.isPlaying == isPlaying) return
+        val updated = current.copy(isPlaying = isPlaying)
+        _snapshot.value = updated
+        persistMetadata(updated)
+    }
+
+    private fun applyOptimisticSeek(positionMs: Long) {
+        val current = _snapshot.value
+        val clamped = if (current.durationMs > 0L) {
+            positionMs.coerceIn(0L, current.durationMs)
+        } else {
+            positionMs.coerceAtLeast(0L)
+        }
+        val updated = current.copy(positionMs = clamped)
+        _snapshot.value = updated
+        persistMetadata(updated)
     }
 
     fun requestRefresh() {
         _refreshRequests.tryEmit(Unit)
+        val exec = refreshExecutor ?: return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching { exec() }
+        } else {
+            mainHandler.post { runCatching { exec() } }
+        }
     }
 
     fun advanceWavePhase(step: Float = 0.55f) {
@@ -169,6 +256,15 @@ object PlaybackBus {
             current.positionMs
         }
         _snapshot.value = current.copy(wavePhase = nextPhase, positionMs = nextPos)
+    }
+
+    fun advancePosition(deltaMs: Long) {
+        val current = _snapshot.value
+        if (!current.isPlaying || current.durationMs <= 0L) return
+        val nextPos = (current.positionMs + deltaMs).coerceAtMost(current.durationMs)
+        if (nextPos != current.positionMs) {
+            _snapshot.value = current.copy(positionMs = nextPos)
+        }
     }
 
     fun updateMetadata(

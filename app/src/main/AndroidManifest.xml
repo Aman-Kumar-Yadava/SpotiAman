@@ -6,14 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- Allows discovering installed launcher apps so users can clone any app icon/name as a disguised shortcut -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:allowBackup="true"
@@ -177,9 +170,12 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.example.blockify.ACTION_PLAY_PAUSE" />
+                <action android:name="com.example.blockify.ACTION_PLAY" />
+                <action android:name="com.example.blockify.ACTION_PAUSE" />
                 <action android:name="com.example.blockify.ACTION_NEXT" />
                 <action android:name="com.example.blockify.ACTION_PREV" />
                 <action android:name="com.example.blockify.ACTION_TOGGLE_SHIELD" />
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
 

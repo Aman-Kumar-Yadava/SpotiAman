@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -34,32 +35,46 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.blockify.R
 import com.example.blockify.data.AppThemeId
+import com.example.blockify.ui.components.BlockifyToggleRow
 import com.example.blockify.ui.theme.LocalBlockifyPalette
 import com.example.blockify.ui.theme.paletteFor
 
 @Composable
 fun ThemesTabContent(
     selectedTheme: AppThemeId,
+    elegantUi: Boolean,
+    onToggleElegantUi: (Boolean) -> Unit,
     onSelectTheme: (AppThemeId) -> Unit
 ) {
     val activePalette = LocalBlockifyPalette.current
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = "Choose Theme Style",
+            text = "Appearance & Style",
             style = MaterialTheme.typography.titleMedium,
             color = activePalette.textPrimary
         )
         Text(
-            text = "Instantly transforms the app, Spotify Web player, all 5 home widgets, and the notification player.",
+            text = "Customize the app, Spotify Web player styling, widgets, and notification tint.",
             style = MaterialTheme.typography.bodySmall,
             color = activePalette.textMuted
         )
     }
+
+    BlockifyToggleRow(
+        title = stringResource(R.string.elegant_ui),
+        subtitle = stringResource(R.string.elegant_ui_desc),
+        icon = Icons.Filled.Palette,
+        checked = elegantUi,
+        onCheckedChange = onToggleElegantUi,
+        switchTestTag = "toggle_elegant_ui"
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AppThemeId.entries.forEach { theme ->

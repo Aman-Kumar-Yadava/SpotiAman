@@ -701,6 +701,44 @@ class AdBlockEngine(private val context: Context) {
     }
 
     /**
+     * Captures Spotify Web's own registered navigator.mediaSession action handlers
+     * (play, pause, nexttrack, previoustrack, seekto) at document-start so native
+     * Notification, System Media Player, Bluetooth, and Widget controls work directly
+     * on both Desktop & Mobile layouts and DRM/MSE streams.
+     */
+    fun buildMediaControlHookScript(): String {
+        return """
+            (function() {
+                'use strict';
+                var sym = Symbol.for('__sa_mh');
+                if (window[sym]) return;
+                var handlers = Object.create(null);
+                Object.defineProperty(window, sym, {
+                    value: handlers,
+                    enumerable: false,
+                    configurable: false,
+                    writable: false
+                });
+                try {
+                    if (typeof MediaSession === 'function' && MediaSession.prototype && typeof MediaSession.prototype.setActionHandler === 'function') {
+                        var orig = MediaSession.prototype.setActionHandler;
+                        MediaSession.prototype.setActionHandler = function(action, fn) {
+                            try {
+                                if (typeof fn === 'function') {
+                                    handlers[action] = fn;
+                                } else {
+                                    delete handlers[action];
+                                }
+                            } catch (e) {}
+                            return orig.call(this, action, fn);
+                        };
+                    }
+                } catch (e) {}
+            })();
+        """.trimIndent()
+    }
+
+    /**
      * Lightweight, always-on playback metadata reporter decoupled from ad-blocking rules.
      * Supports both Desktop and Mobile Spotify Web layouts, MediaSession, DOM, <audio>, and document.title.
      */
@@ -709,6 +747,8 @@ class AdBlockEngine(private val context: Context) {
             (function() {
                 'use strict';
                 var sym = Symbol.for('__sa_media_sync');
+                // Ensure MediaSession hook exists even if document-start script wasn't supported
+                ${buildMediaControlHookScript()}
                 function emitMeta(payload) {
                     try {
                         var port = window._appMediaPort;
