@@ -129,7 +129,7 @@ class BlockifyMediaService : Service() {
             runCatching {
                 notificationManager.notify(
                     NOTIFICATION_ID,
-                    buildNotification(this, snap, mediaSession.sessionToken)
+                    buildNotification(this, snap)
                 )
             }
         }
@@ -169,7 +169,7 @@ class BlockifyMediaService : Service() {
         PlaybackBus.init(this)
         val snapshot = PlaybackBus.snapshot.value
         updateMediaSession(snapshot)
-        val notification = buildNotification(this, snapshot, mediaSession.sessionToken)
+        val notification = buildNotification(this, snapshot)
 
         var startedForeground = false
         try {
@@ -270,7 +270,8 @@ class BlockifyMediaService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val CHANNEL_ID = "spotiaman_media_player_v2"
+        const val CHANNEL_ID = "spotiaman_media_player_v3"
+        private const val PREV_CHANNEL_ID = "spotiaman_media_player_v2"
         private const val LEGACY_CHANNEL_ID = "blockify_media_channel"
         const val NOTIFICATION_ID = 4401
         const val ACTION_UPDATE = "com.example.blockify.ACTION_MEDIA_UPDATE"
@@ -289,6 +290,7 @@ class BlockifyMediaService : Service() {
 
         private fun ensureChannel(context: Context, manager: NotificationManager) {
             runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
+            runCatching { manager.deleteNotificationChannel(PREV_CHANNEL_ID) }
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.notification_channel_name),
@@ -305,8 +307,7 @@ class BlockifyMediaService : Service() {
 
         private fun buildNotification(
             context: Context,
-            snapshot: NowPlayingSnapshot,
-            sessionToken: MediaSession.Token?
+            snapshot: NowPlayingSnapshot
         ): Notification {
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -348,16 +349,18 @@ class BlockifyMediaService : Service() {
                 nextPending
             ).build()
 
+            // Intentionally omit setMediaSession() on MediaStyle so Android 11–16 SystemUI keeps
+            // these controls as a regular notification in the shade (and on the lock screen via
+            // VISIBILITY_PUBLIC) instead of moving them exclusively into the QS/lock-screen carousel.
+            // The active MediaSession on this service still handles Bluetooth & headset controls.
             val style = Notification.MediaStyle()
                 .setShowActionsInCompactView(0, 1, 2)
-            if (sessionToken != null) {
-                style.setMediaSession(sessionToken)
-            }
 
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notif_music)
                 .setContentTitle(snapshot.title)
                 .setContentText(snapshot.artist)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setColor(snapshot.dominantMidColor)
                 .setColorized(true)
                 .setContentIntent(openPending)
@@ -369,6 +372,10 @@ class BlockifyMediaService : Service() {
                 .addAction(playPauseAction)
                 .addAction(nextAction)
                 .setStyle(style)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            }
 
             if (snapshot.durationMs > 0L) {
                 builder.setSubText(
@@ -429,7 +436,7 @@ class BlockifyMediaService : Service() {
                 try {
                     val manager = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     ensureChannel(appCtx, manager)
-                    val notification = buildNotification(appCtx, PlaybackBus.snapshot.value, null)
+                    val notification = buildNotification(appCtx, PlaybackBus.snapshot.value)
                     manager.notify(NOTIFICATION_ID, notification)
                 } catch (_: Exception) {
                     // Gracefully skip if system blocks notification

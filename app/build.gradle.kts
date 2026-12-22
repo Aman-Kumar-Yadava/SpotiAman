@@ -37,6 +37,7 @@ android {
             signingConfig = signingConfigs.getByName("debugConfig")
         }
         release {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("debugConfig")
