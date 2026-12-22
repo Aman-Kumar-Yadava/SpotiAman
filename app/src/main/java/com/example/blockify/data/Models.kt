@@ -13,8 +13,8 @@ enum class AppThemeId(
 ) {
     PIXEL(
         id = "pixel",
-        displayName = "Pixel",
-        subtitle = "Material You tonal sage & soft rounded pills",
+        displayName = "Mint Slate",
+        subtitle = "Soft sage green & slate tonal accents",
         accentHex = "#A8F5C8",
         secondaryHex = "#B4C5FF",
         bgHex = "#111318",
@@ -24,8 +24,8 @@ enum class AppThemeId(
     ),
     ONE_UI_9(
         id = "one_ui_9",
-        displayName = "One UI 9",
-        subtitle = "True OLED black, flagship blue & squircle cards",
+        displayName = "OLED Blue",
+        subtitle = "True black OLED, crisp blue & cyan accents",
         accentHex = "#3E91FF",
         secondaryHex = "#5CE1E6",
         bgHex = "#050507",
@@ -35,8 +35,8 @@ enum class AppThemeId(
     ),
     COLOR_OS_17(
         id = "color_os_17",
-        displayName = "ColorOS 17",
-        subtitle = "Luminous midnight glass, aqua & silk violet",
+        displayName = "Midnight Aurora",
+        subtitle = "Deep midnight navy, aqua & violet accents",
         accentHex = "#22E4B5",
         secondaryHex = "#8C7BFF",
         bgHex = "#0B0D1A",
@@ -46,8 +46,8 @@ enum class AppThemeId(
     ),
     XIAOMI(
         id = "xiaomi",
-        displayName = "Xiaomi",
-        subtitle = "HyperOS matte carbon & vivid solar orange",
+        displayName = "Carbon Amber",
+        subtitle = "Matte carbon dark & vivid solar orange accents",
         accentHex = "#FF7A18",
         secondaryHex = "#FFB74D",
         bgHex = "#0D0E12",

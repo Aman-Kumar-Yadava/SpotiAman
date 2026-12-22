@@ -11,7 +11,7 @@
     <string name="auto_mute_ads">Auto-mute ad breaks</string>
     <string name="auto_mute_ads_desc">Mutes Spotify audio automatically when an ad break plays</string>
     <string name="hide_upgrade_prompts">Hide upgrade prompts</string>
-    <string name="hide_upgrade_prompts_desc">Applies Blockify cosmetic CSS rules on Spotify Web</string>
+    <string name="hide_upgrade_prompts_desc">Applies cosmetic CSS rules to clean up Spotify Web</string>
     <string name="desktop_mode">Desktop Chrome mode</string>
     <string name="desktop_mode_desc">Full widescreen desktop player layout</string>
     <string name="auto_orientation_mode">Auto-switch by orientation</string>
@@ -19,8 +19,8 @@
     <string name="reload_on_orientation_change">Reload on orientation change</string>
     <string name="reload_on_orientation_change_desc">Refreshes page when rotating between portrait &amp; landscape</string>
     <string name="ad_break_muted">Ad break detected — audio muted</string>
-    <string name="update_notice_title">Blockify Engine Active</string>
-    <string name="update_notice_body">Bundled rules and scripts from Blockify v1.9.9.2 are running natively inside the Spotify Web player.</string>
+    <string name="update_notice_title">Ad Shield Engine Active</string>
+    <string name="update_notice_body">Bundled filter rules and scripts are running natively inside the Spotify Web player.</string>
     <string name="tab_shield">Home</string>
     <string name="tab_themes">Appearance</string>
     <string name="tab_scripts">Scripts</string>
@@ -28,12 +28,12 @@
     <string name="tab_help">About</string>
     <string name="rate_title">Enjoying SpotiAman?</string>
     <string name="rate_subtitle">Rate your Spotify Web experience:</string>
-    <string name="cd_open_blockify_controls">Open Blockify ad blocker controls</string>
+    <string name="cd_open_blockify_controls">Open SpotiAman ad blocker controls</string>
     <string name="cd_navigate_back">Go back</string>
     <string name="cd_navigate_forward">Go forward</string>
     <string name="cd_reload_page">Reload page</string>
     <string name="cd_open_spotify_home">Open Spotify Web home</string>
-    <string name="cd_blockify_logo">Blockify shield logo</string>
+    <string name="cd_blockify_logo">SpotiAman shield logo</string>
     <string name="cd_close">Close</string>
     <string name="cd_remove_exception">Remove exception</string>
     <string name="cd_add_exception">Add exception</string>
@@ -72,8 +72,8 @@
     <string name="widget_pill_desc">Capsule 3×1 remote with cover art</string>
     <string name="widget_not_playing">Nothing playing</string>
     <string name="widget_open_spotify">Open Spotify</string>
-    <string name="cd_floating_shield">Open Blockify controls and player menu</string>
-    <string name="qs_tile_label">Blockify</string>
+    <string name="cd_floating_shield">Open SpotiAman controls and player menu</string>
+    <string name="qs_tile_label">SpotiAman</string>
     <string name="qs_tile_shown">Shield shown</string>
     <string name="qs_tile_hidden">Shield hidden</string>
     <string name="tab_cloak">Cloak</string>

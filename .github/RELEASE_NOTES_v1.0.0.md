@@ -6,8 +6,8 @@ First official release of **SpotiAman** (`aman.spotify.noads`) — an ad-protect
 - **Full-Screen Spotify Web Player:** Ad-free listening, seamless asset caching, instant cold-restart snapshot, pull-to-refresh, and default handler for Spotify links (`open.spotify.com`, `play.spotify.com`, `spotify.link`, `spotify://`).
 - **Background Media & Lockscreen Controls:** Album-art-tinted `MediaStyle` notification player, system media controller, Bluetooth/headset keys, accurate seekbar timestamps, and document-start `MediaSession` handler hooks.
 - **5 Adaptive Home Screen Widgets:** `Mini Player (2×1)`, `Music Bar (4×1)`, `Now Playing (4×2)`, `Album Tile (2×2)`, and `Control Pill (3×1)` with silky-smooth zero-IPC `ViewFlipper` wave animations and one-tap pinning.
-- **Streamlined Control Sheet & Quick Settings Tile:** `Home · Appearance · Widgets · Scripts · Cloak · About`, draggable Floating Shield Orb, and Android Quick Settings tile.
-- **4 Live Themes:** `Pixel`, `One UI 9`, `ColorOS 17`, and `Xiaomi` + **Elegant mobile Spotify UI**.
+- **Streamlined Control Sheet & Quick Settings Tile:** `Home · Appearance · Widgets · Scripts · Cloak · About`, draggable Floating Shield Orb, and Android **SpotiAman** Quick Settings tile.
+- **4 Live Color Themes:** `Mint Slate`, `OLED Blue`, `Midnight Aurora`, and `Carbon Amber` + **Elegant mobile Spotify UI**.
 - **2026 DRM User-Agents & Orientation Controls:** 10 built-in presets, persistent custom UA history, orientation auto-switch, and optional reload-on-rotate toggle.
 - **Spotify Cookie Manager:** Smart auto-hidden Sign In button when authenticated, plus `View · Import · Export` with masked auth tokens.
 - **Userscripts & Custom CSS Studio:** `GM_addStyle` support, starter templates, `==UserScript==` header parsing, and zero-permission file import.

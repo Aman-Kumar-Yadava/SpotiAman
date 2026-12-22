@@ -8,6 +8,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%208.0--16%20(API%2026--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 [![Package](https://img.shields.io/badge/Package-aman.spotify.noads-111318?style=for-the-badge)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](LICENSE)
 [![GitHub](https://img.shields.io/badge/Repo-Aman--Kumar--Yadava%2FSpotiAman-181717?style=for-the-badge&logo=github)](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 
 [Download Latest Release](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases) • [Report an Issue](https://github.com/Aman-Kumar-Yadava/SpotiAman/issues)
@@ -69,7 +70,10 @@
 
 ## 1. Overview & Highlights
 
-**SpotiAman** (`aman.spotify.noads`) is a dedicated native Android application built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. It wraps **Spotify Web** (`https://open.spotify.com/`) inside a hardened, Widevine-DRM-ready WebView engine embedded with native ad-blocking rules, cosmetic filtering, and automatic ad-break muting inspired by Blockify (`v1.9.9.2`).
+**SpotiAman** (`aman.spotify.noads`) is a dedicated native Android application built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. It wraps **Spotify Web** (`https://open.spotify.com/`) inside a hardened, Widevine-DRM-ready WebView engine with native ad-blocking rules, cosmetic filtering, and automatic ad-break muting.
+
+### Why SpotiAman? (Project Goal)
+On Android, very few browsers support extensions—and the ones that do are heavy, slow, and consume a lot of storage and memory. **SpotiAman** solves that in an **under 2 MB** (~1.8 MB minified) standalone app by combining **Spotify Web** with the ad-blocking approach and rules from [**Blockify**](https://github.com/dhanur2/spotify-ad-blocker-extension-blockify), delivering the same **ad-free** listening experience natively to Android users who don't use or have access to extension-capable browsers.
 
 Because Android WebView cannot install Chrome Web Store (`.crx`) extensions directly, SpotiAman implements the ad-blocking filter lists, silent media substitutions, CSS rules, and playback hooks **natively in Kotlin and document-start JavaScript**—with zero browser chrome, zero telemetry, and full Android system media integration.
 
@@ -78,6 +82,7 @@ Because Android WebView cannot install Chrome Web Store (`.crx`) extensions dire
 | **App Name** | SpotiAman |
 | **Package ID** | `aman.spotify.noads` |
 | **Version** | `v1.0.0` (`versionCode = 1`) |
+| **Release APK Size** | **~1.8 MB** (R8 minified & resource-shrunk) |
 | **Android Support** | Android 8.0 Oreo (API 26) through Android 16 (API 36) |
 | **UI Stack** | Kotlin, Jetpack Compose, Material 3, Java 21 |
 | **Default Engine URL** | `https://open.spotify.com/` |
@@ -230,14 +235,14 @@ Everything in SpotiAman is organized into a clean, gradient-accented bottom cont
 
 - **Draggable Floating Shield Orb:** Floats unobtrusively above the Spotify player—drag it to any edge and tap to open the Control Sheet.
 - **Instant Toggle:** Show or hide the Floating Shield Orb directly from **Home → Quick Controls**.
-- **Quick Settings Tile (`BlockifyShieldTileService`):** Add the **Blockify** tile to Android's Notification Panel / Quick Settings shade (using the one-tap **Add Tile** button on the Home tab) to show or hide the Floating Shield Orb at any time—even while listening full screen.
+- **Quick Settings Tile (`BlockifyShieldTileService`):** Add the **SpotiAman** tile to Android's Notification Panel / Quick Settings shade (using the one-tap **Add Tile** button on the Home tab) to show or hide the Floating Shield Orb at any time—even while listening full screen.
 
 <p align="center">
-  <img src="docs/screenshots/03-add-quick-settings-tile.jpg" width="270" alt="System prompt to add Blockify Quick Settings tile" />
+  <img src="docs/screenshots/03-add-quick-settings-tile.jpg" width="270" alt="System prompt to add SpotiAman Quick Settings tile" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/04-quick-settings-panel.jpg" width="270" alt="Android Quick Settings shade showing Blockify tile active" />
+  <img src="docs/screenshots/04-quick-settings-panel.jpg" width="270" alt="Android Quick Settings shade showing shield toggle tile active" />
   <br />
-  <sub><em>One-tap Quick Settings tile setup (left) and the live "Blockify • Shield shown" tile inside Android's Quick Settings shade (right).</em></sub>
+  <sub><em>One-tap Quick Settings tile setup (left) and the live shield toggle tile inside Android's Quick Settings shade (right).</em></sub>
 </p>
 
 ### 6.2 Organized Home Tab & Collapsible Sub-Menus
@@ -269,7 +274,7 @@ The **Home** tab puts daily essentials first and neatly tucks advanced settings 
 | Tab | Purpose |
 | :--- | :--- |
 | **Home** | Quick actions, Floating Shield & QS Tile controls, Account/Cookies status, collapsible Ad Blocking & Rules, and collapsible Browser & Display |
-| **Appearance** | 4 live themes (**Pixel**, **One UI 9**, **ColorOS 17**, **Xiaomi**) + **Elegant mobile Spotify UI** toggle |
+| **Appearance** | 4 live color themes (**Mint Slate**, **OLED Blue**, **Midnight Aurora**, **Carbon Amber**) + **Elegant mobile Spotify UI** toggle |
 | **Widgets** | Live preview gallery & one-tap home screen pin buttons for all 5 adaptive widgets |
 | **Scripts** | Userscripts & Custom CSS studio (`GM_addStyle`, SAF import, templates, timing, URL matching) |
 | **Cloak** | 7 built-in launcher disguises + Recent Apps `TaskDescription` disguising |
@@ -283,10 +288,10 @@ Select from **4 crafted dark-first themes** under **Appearance**. Changing a the
 
 | Theme | Accent | Secondary | Style Description |
 | :--- | :---: | :---: | :--- |
-| **Pixel** | `#A8F5C8` | `#B4C5FF` | Material You tonal sage & soft rounded pills |
-| **One UI 9** | `#3E91FF` | `#5CE1E6` | True OLED black, flagship blue & squircle cards |
-| **ColorOS 17** | `#22E4B5` | `#8C7BFF` | Luminous midnight glass, aqua & silk violet |
-| **Xiaomi** | `#FF7A18` | `#FFB74D` | HyperOS matte carbon & vivid solar orange |
+| **Mint Slate** | `#A8F5C8` | `#B4C5FF` | Soft sage green & slate tonal accents |
+| **OLED Blue** | `#3E91FF` | `#5CE1E6` | True black OLED, crisp blue & cyan accents |
+| **Midnight Aurora** | `#22E4B5` | `#8C7BFF` | Deep midnight navy, aqua & violet accents |
+| **Carbon Amber** | `#FF7A18` | `#FFB74D` | Matte carbon dark & vivid solar orange accents |
 
 Also included in **Appearance**:
 - **Elegant mobile Spotify UI:** Harmonizes Spotify Web colors, typography, and mobile spacing so the web player feels right at home on handheld screens.
@@ -532,7 +537,6 @@ cd SpotiAman
 ### Known Limitations
 - **Widevine DRM Required:** Spotify Web requires Widevine L1/L3 DRM for protected audio playback; some bare emulators and rooted ROMs lack Widevine libraries.
 - **External Service Dependency:** SpotiAman relies on **Spotify Web** (`open.spotify.com`), a proprietary service; upstream layout or API changes may require selector or rule updates.
-- **Distribution Status:** Not yet listed on **F-Droid** or **IzzyOnDroid** pending formal license application and third-party asset/rule clearance (see [`FDROID_COMPATIBILITY.md`](FDROID_COMPATIBILITY.md) and [`IZZYONDROID_SUBMISSION.md`](IZZYONDROID_SUBMISSION.md)).
 
 ### Troubleshooting
 - **Page redirects to Play Store instead of playing music:** Keep **Desktop Chrome mode** ON or pick a desktop preset in the **User-Agent Editor**.
@@ -554,8 +558,9 @@ cd SpotiAman
 
 ## 17. Third-Party Acknowledgements & License
 
-- **Third-Party Libraries & Filter Lists:** Full attribution and license terms for AndroidX, Jetpack Compose, Kotlin Coroutines, EasyList, EasyPrivacy, uBlock Filters, Peter Lowe's List, URLhaus, and conceptual references are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- **License Status:** A formal repository `LICENSE` file has not yet been applied pending owner confirmation and clearance of third-party/reference items detailed in [`LICENSE_AUDIT.md`](LICENSE_AUDIT.md) (recommended: **`GPL-3.0-or-later`** once cleared).
+- **Blockify Source Code Credit:** Ad-blocking rules, silent media substitutions, and ad-break auto-mute logic adapted from [**Blockify**](https://github.com/dhanur2/spotify-ad-blocker-extension-blockify) by `dhanur2` (source-available under the **PolyForm Noncommercial License 1.0.0** for Blockify-owned code; third-party filter lists retain their respective upstream licenses).
+- **Third-Party Libraries & Filter Lists:** Full attribution and license terms for AndroidX, Jetpack Compose, Kotlin Coroutines, EasyList, EasyPrivacy, uBlock Filters, Peter Lowe's List, URLhaus, and referenced projects are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **License:** SpotiAman's original Android code is distributed under the [**GNU General Public License v3.0 (GPL-3.0-or-later)**](LICENSE).
 
 ---
 
@@ -571,6 +576,7 @@ cd SpotiAman
 - **GitHub Repository:** [github.com/Aman-Kumar-Yadava/SpotiAman](https://github.com/Aman-Kumar-Yadava/SpotiAman)
 - **Updates & Releases:** [github.com/Aman-Kumar-Yadava/SpotiAman/releases](https://github.com/Aman-Kumar-Yadava/SpotiAman/releases)
 - **Bug Reports & Feature Requests:** [github.com/Aman-Kumar-Yadava/SpotiAman/issues](https://github.com/Aman-Kumar-Yadava/SpotiAman/issues)
+- **Upstream Ad-Blocking Reference:** [github.com/dhanur2/spotify-ad-blocker-extension-blockify](https://github.com/dhanur2/spotify-ad-blocker-extension-blockify) (**Blockify** by `dhanur2`)
 
 ### Disclaimer
 SpotiAman is an independent, unofficial Android wrapper around Spotify Web for personal listening convenience. **It is not affiliated with, endorsed by, or sponsored by Spotify AB.** Spotify Web, Widevine DRM, and associated trademarks belong to their respective owners and are **not** open source.

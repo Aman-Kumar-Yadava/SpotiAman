@@ -4,7 +4,8 @@
 **Repository:** `https://github.com/Aman-Kumar-Yadava/SpotiAman`  
 **Package ID:** `aman.spotify.noads`  
 **Version:** `1.0.0` (`versionCode = 1`)  
-**Current `LICENSE` File Status:** **MISSING** (deliberately not created yet pending owner confirmation and clearance of third-party items below).
+**Current `LICENSE` File Status:** **Applied — `GPL-3.0-or-later`** (GNU General Public License v3.0).  
+**Owner Confirmations:** Repository owner confirmed authorization for Blockify source code usage and instructed keeping the Spotify cloak icon as-is for now.
 
 ---
 

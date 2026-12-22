@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Android Quick Settings Tile ("Blockify") in the notification panel.
+ * Android Quick Settings Tile ("SpotiAman") in the notification panel.
  * Tapping toggles visibility of the top-right floating shield icon inside the app.
  */
 class BlockifyShieldTileService : TileService() {
@@ -103,7 +103,7 @@ class BlockifyShieldTileService : TileService() {
                 try {
                     val manager = context.getSystemService(StatusBarManager::class.java)
                     if (manager == null) {
-                        onResult("Pull down Quick Settings → Edit to add the Blockify tile")
+                        onResult("Pull down Quick Settings → Edit to add the SpotiAman tile")
                         return
                     }
                     val component = ComponentName(context, BlockifyShieldTileService::class.java)
@@ -116,18 +116,18 @@ class BlockifyShieldTileService : TileService() {
                     ) { result ->
                         when (result) {
                             StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
-                                onResult("Blockify tile added to Quick Settings!")
+                                onResult("SpotiAman tile added to Quick Settings!")
                             StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
-                                onResult("Blockify tile is already in Quick Settings")
+                                onResult("SpotiAman tile is already in Quick Settings")
                             else ->
-                                onResult("Pull down Quick Settings → Edit to add Blockify")
+                                onResult("Pull down Quick Settings → Edit to add SpotiAman")
                         }
                     }
                 } catch (_: Exception) {
-                    onResult("Pull down Quick Settings → Edit to add the Blockify tile")
+                    onResult("Pull down Quick Settings → Edit to add the SpotiAman tile")
                 }
             } else {
-                onResult("Pull down Quick Settings → Edit to add the Blockify tile")
+                onResult("Pull down Quick Settings → Edit to add the SpotiAman tile")
             }
         }
     }

@@ -36,11 +36,12 @@ The following Jetpack, AndroidX, and Kotlin libraries are distributed under the 
 
 ---
 
-## 3. Conceptual Reference Notice (NOT Open Source)
+## 3. Referenced Ad-Blocking Rules & Source Code
 
-- **Blockify Chrome Extension** (`nfmlkliedggdodlbgghmmchhgckjoaml`, v1.9.9.2)
-  - Status: **Source-available, NOT OSI open source.**
-  - Referenced for Spotify Web ad-blocking rules, silent media replacement design, and ad-break muting behavior. See [`LICENSE_AUDIT.md`](LICENSE_AUDIT.md) for required clearance/rewrite details before applying an open-source license to the repository or submitting to FOSS stores.
+- **Blockify Chrome Extension** (`nfmlkliedggdodlbgghmmchhgckjoaml`, `https://github.com/dhanur2/spotify-ad-blocker-extension-blockify`)
+  - Author: `dhanur2`
+  - Upstream License: Blockify-owned code is published as **source-available under the PolyForm Noncommercial License 1.0.0** (not OSI-approved open source); third-party filter lists in that repository retain their own respective upstream licenses.
+  - Credited for Spotify Web ad-blocking rules, silent media replacement design, and ad-break muting logic.
 
 ---
 
