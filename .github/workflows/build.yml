@@ -1,28 +1,18 @@
-name: Build SpotiAman Release APK
+name: Build Release APK
 
 on:
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: "Publish a GitHub Release (requires production signing secrets)"
-        required: false
-        default: false
-        type: boolean
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    branches-ignore:
+      - 'gh-pages'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -51,6 +41,7 @@ jobs:
             fi
           done
           if [ -n "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER"
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
             if [ ! -d "$SDK_ROOT/platforms/android-36" ]; then
               "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36"
@@ -61,32 +52,41 @@ jobs:
           else
             echo "Warning: sdkmanager not found; continuing with pre-installed SDK at $SDK_ROOT"
           fi
+          ls -la "$SDK_ROOT/platforms" || true
 
-      - name: Prepare temporary Gradle build keystore
+      - name: Prepare signing keystore
         shell: bash
         run: |
           if [ -f debug.keystore ] && keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
-            echo "Using existing dev keystore for compilation"
-          elif [ -f debug.keystore.base64 ]; then
-            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Using existing valid debug.keystore"
           else
-            keytool -genkeypair -noprompt \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            rm -f debug.keystore
+            if [ -f debug.keystore.base64 ]; then
+              echo "Decoding debug.keystore.base64"
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+            fi
+            if [ ! -f debug.keystore ] || ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+              echo "Generating fallback debug.keystore"
+              rm -f debug.keystore
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
+          ls -lh debug.keystore
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Build minified Release APK
+      - name: Build smallest minified Release APK
         shell: bash
         env:
           GRADLE_OPTS: "-Xmx3072m -Dfile.encoding=UTF-8"
@@ -96,119 +96,49 @@ jobs:
             chmod +x gradlew
             ./gradlew $BUILD_ARGS
           else
+            echo "Gradle wrapper missing jar; using setup-gradle binary"
             gradle $BUILD_ARGS
           fi
 
-      - name: Sign Release APK with production secrets (if configured)
-        id: sign_apk
+      - name: Locate & report APK size
+        id: apk_info
         shell: bash
-        env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          set +x
+          echo "Release output directory:"
+          ls -la app/build/outputs/apk/release || true
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_PATH" ]; then
-            APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1 || true)
+            APK_PATH=$(find app/build/outputs/apk -name "*.apk" | head -n 1 || true)
           fi
           if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
-            echo "::error::No release APK file was produced!"
+            echo "::error::No APK file was produced!"
             exit 1
           fi
-
-          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_CODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/')
-          if [ -z "$VERSION_NAME" ]; then
-            echo "::error::Could not determine versionName from app/build.gradle.kts"
-            exit 1
-          fi
-
-          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
-          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
-          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
-
-          mkdir -p dist
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_KEYSTORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ]; then
-            KEYSTORE_FILE="$RUNNER_TEMP/spotiaman-release.jks"
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_FILE"
-            chmod 600 "$KEYSTORE_FILE"
-
-            OUT_NAME="SpotiAman-v${VERSION_NAME}.apk"
-            ALIGNED_TMP="$RUNNER_TEMP/aligned.apk"
-            KEY_PASS="${RELEASE_KEY_PASSWORD:-$RELEASE_KEYSTORE_PASSWORD}"
-
-            "$ZIPALIGN" -f -p 4 "$APK_PATH" "$ALIGNED_TMP"
-            RELEASE_KEY_PASS_VAL="$KEY_PASS" "$APKSIGNER" sign \
-              --ks "$KEYSTORE_FILE" \
-              --ks-key-alias "$RELEASE_KEY_ALIAS" \
-              --ks-pass env:RELEASE_KEYSTORE_PASSWORD \
-              --key-pass env:RELEASE_KEY_PASS_VAL \
-              --v1-signing-enabled true \
-              --v2-signing-enabled true \
-              --v3-signing-enabled true \
-              --out "dist/$OUT_NAME" \
-              "$ALIGNED_TMP"
-
-            "$APKSIGNER" verify --verbose "dist/$OUT_NAME"
-            rm -f "$KEYSTORE_FILE" "$ALIGNED_TMP"
-            echo "signed_prod=true" >> "$GITHUB_OUTPUT"
-            echo "artifact_name=SpotiAman-Release-APK" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Production signing secrets are not configured. Producing a DEBUG-SIGNED artifact strictly for CI testing — do NOT publish this as a public release."
-            OUT_NAME="SpotiAman-v${VERSION_NAME}-dev-debug-signed.apk"
-            cp "$APK_PATH" "dist/$OUT_NAME"
-            echo "signed_prod=false" >> "$GITHUB_OUTPUT"
-            echo "artifact_name=SpotiAman-CI-Dev-APK-NOT-FOR-RELEASE" >> "$GITHUB_OUTPUT"
-          fi
-
-          (cd dist && sha256sum "$OUT_NAME" > "${OUT_NAME}.sha256")
-          SIZE=$(du -h "dist/$OUT_NAME" | cut -f1)
-          SHA256=$(cut -d' ' -f1 "dist/${OUT_NAME}.sha256")
-
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "apk_file=dist/$OUT_NAME" >> "$GITHUB_OUTPUT"
-          echo "sha_file=dist/${OUT_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          OUT_NAME="Blockify-Spotify-v1.9.9.2.apk"
+          cp "$APK_PATH" "$OUT_NAME"
+          SIZE=$(du -h "$OUT_NAME" | cut -f1)
+          echo "apk_path=$OUT_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
-          echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
-
           {
-            echo "### SpotiAman Build Summary"
-            echo "- **Version:** \`v${VERSION_NAME}\` (\`versionCode = ${VERSION_CODE}\`)"
+            echo "### Built Release APK"
             echo "- **File:** \`$OUT_NAME\`"
             echo "- **Size:** **$SIZE** (R8 minified + resources shrunk)"
-            echo "- **Production Signed:** \`$(grep '^signed_prod=' "$GITHUB_OUTPUT" | cut -d= -f2)\`"
-            echo "- **SHA-256:** \`$SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Clean up temporary keystore
-        if: always()
-        shell: bash
-        run: rm -f "$RUNNER_TEMP/spotiaman-release.jks" "$RUNNER_TEMP/aligned.apk"
-
-      - name: Upload APK and SHA-256 checksum artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.sign_apk.outputs.artifact_name }}
-          path: |
-            ${{ steps.sign_apk.outputs.apk_file }}
-            ${{ steps.sign_apk.outputs.sha_file }}
+          name: Blockify-Release-APK
+          path: ${{ steps.apk_info.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create GitHub Release (tagged & production-signed only)
-        if: >-
-          steps.sign_apk.outputs.signed_prod == 'true' &&
-          (startsWith(github.ref, 'refs/tags/v') ||
-           (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
+      - name: Create GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.sign_apk.outputs.version_name }}
-          name: SpotiAman v${{ steps.sign_apk.outputs.version_name }}
-          generate_release_notes: false
-          body_path: .github/RELEASE_NOTES_v${{ steps.sign_apk.outputs.version_name }}.md
-          files: |
-            ${{ steps.sign_apk.outputs.apk_file }}
-            ${{ steps.sign_apk.outputs.sha_file }}
+          tag_name: build-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Blockify Build ${{ github.run_number }} (${{ steps.apk_info.outputs.apk_size }})
+          body: "Automated minified & resource-shrunk release APK (${{ steps.apk_info.outputs.apk_size }})."
+          files: ${{ steps.apk_info.outputs.apk_path }}
