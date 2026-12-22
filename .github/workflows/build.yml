@@ -174,13 +174,25 @@ jobs:
           echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
+          NOTES_FILE=".github/RELEASE_NOTES_v${VERSION_NAME}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+            echo "SpotiAman v${VERSION_NAME} (${SIZE}) — SHA-256: \`${SHA256}\`" > "$NOTES_FILE"
+          fi
+          echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
+
+          IS_PROD=$(grep '^signed_prod=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2)
           {
             echo "### SpotiAman Build Summary"
             echo "- **Version:** \`v${VERSION_NAME}\` (\`versionCode = ${VERSION_CODE}\`)"
             echo "- **File:** \`$OUT_NAME\`"
             echo "- **Size:** **$SIZE** (R8 minified + resources shrunk)"
-            echo "- **Production Signed:** \`$(grep '^signed_prod=' "$GITHUB_OUTPUT" | cut -d= -f2)\`"
+            echo "- **Production Signed:** \`$IS_PROD\`"
             echo "- **SHA-256:** \`$SHA256\`"
+            if [ "$IS_PROD" != "true" ]; then
+              echo ""
+              echo "> **Why no GitHub Release was published:** Add \`RELEASE_KEYSTORE_BASE64\`, \`RELEASE_KEYSTORE_PASSWORD\`, and \`RELEASE_KEY_ALIAS\` in **Settings → Secrets and variables → Actions**, then push tag \`v${VERSION_NAME}\` (or run this workflow manually with \`publish_release = true\`)."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean up temporary keystore
@@ -207,8 +219,9 @@ jobs:
         with:
           tag_name: v${{ steps.sign_apk.outputs.version_name }}
           name: SpotiAman v${{ steps.sign_apk.outputs.version_name }}
+          make_latest: true
           generate_release_notes: false
-          body_path: .github/RELEASE_NOTES_v${{ steps.sign_apk.outputs.version_name }}.md
+          body_path: ${{ steps.sign_apk.outputs.notes_file }}
           files: |
             ${{ steps.sign_apk.outputs.apk_file }}
             ${{ steps.sign_apk.outputs.sha_file }}
