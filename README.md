@@ -443,7 +443,6 @@ SpotiAman strictly follows **least-privilege** Android permissions—zero storag
 - **Zero-Permission File Imports:** Uses Android SAF (`OpenDocument`) for userscript imports instead of broad storage access.
 - **Origin-Restricted Messaging:** WebView JavaScript bridges use safe, origin-restricted listeners (`https://open.spotify.com`).
 - **Masked Cookie Display:** Sensitive session cookies (`sp_dc`, `sp_key`, `sp_t`, `__Host-sp_csrf`) are masked by default.
-- See [`SECURITY.md`](SECURITY.md) to report vulnerabilities privately.
 
 ---
 
@@ -513,8 +512,6 @@ app/src/main/java/com/example/blockify/
 2. Paste `https://github.com/Aman-Kumar-Yadava/SpotiAman`.
 3. *(Optional)* Set APK Regex Filter to `^SpotiAman-v[0-9.]+\.apk$`.
 
-See [`RELEASE_AND_DISTRIBUTION.md`](RELEASE_AND_DISTRIBUTION.md) for signing, release publishing, and upgrade details.
-
 ### Option C: Build from Source
 **Prerequisites:** JDK 21, Android SDK (API 36), Gradle Wrapper (`./gradlew` included).
 
@@ -549,17 +546,15 @@ cd SpotiAman
 
 ## 16. Contributing & Issue Reporting
 
-- **Contributing:** See [`CONTRIBUTING.md`](CONTRIBUTING.md) for code style, security, licensing, and pull request requirements.
+- **Contributing:** Fork the repository, follow the existing Kotlin/Compose conventions, and open a pull request on GitHub.
 - **Bug Reports & Feature Requests:** Open an issue on [GitHub Issues](https://github.com/Aman-Kumar-Yadava/SpotiAman/issues). Please include your Android version, device model, and steps to reproduce — **never** attach cookies (`sp_dc`) or personal tokens.
-- **Security Vulnerabilities:** See [`SECURITY.md`](SECURITY.md).
-- **Release History:** See [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
 ## 17. Third-Party Acknowledgements & License
 
 - **Blockify Source Code Credit:** Ad-blocking rules, silent media substitutions, and ad-break auto-mute logic adapted from [**Blockify**](https://github.com/dhanur2/spotify-ad-blocker-extension-blockify) by `dhanur2` (source-available under the **PolyForm Noncommercial License 1.0.0** for Blockify-owned code; third-party filter lists retain their respective upstream licenses).
-- **Third-Party Libraries & Filter Lists:** Full attribution and license terms for AndroidX, Jetpack Compose, Kotlin Coroutines, EasyList, EasyPrivacy, uBlock Filters, Peter Lowe's List, URLhaus, and referenced projects are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Third-Party Libraries & Filter Lists:** Built with AndroidX, Jetpack Compose, Kotlin Coroutines, and bundled open filter lists (EasyList, EasyPrivacy, uBlock Filters, Peter Lowe's List, and URLhaus) under their respective upstream licenses.
 - **License:** SpotiAman's original Android code is distributed under the [**GNU General Public License v3.0 (GPL-3.0-or-later)**](LICENSE).
 
 ---

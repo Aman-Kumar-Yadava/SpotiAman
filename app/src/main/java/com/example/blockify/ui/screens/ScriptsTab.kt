@@ -476,6 +476,7 @@ private fun UserScriptEditorDialog(
     var runAt by remember(initial.id) { mutableStateOf(initial.runAt) }
     var code by remember(initial.id) { mutableStateOf(initial.code) }
     var nameError by remember { mutableStateOf(false) }
+    var codeError by remember { mutableStateOf(false) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = palette.primary,
@@ -604,6 +605,9 @@ private fun UserScriptEditorDialog(
 
                 // Run-at selector
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -627,10 +631,15 @@ private fun UserScriptEditorDialog(
 
                 OutlinedTextField(
                     value = code,
-                    onValueChange = { code = it },
+                    onValueChange = {
+                        code = it
+                        codeError = false
+                    },
+                    isError = codeError,
                     label = {
                         Text(
-                            if (isCssOnly) "CSS Styles (${code.lines().size} lines)"
+                            if (codeError) "Code cannot be empty"
+                            else if (isCssOnly) "CSS Styles (${code.lines().size} lines)"
                             else "JavaScript Code (${code.lines().size} lines)"
                         )
                     },
@@ -671,12 +680,21 @@ private fun UserScriptEditorDialog(
                                 nameError = true
                                 return@Button
                             }
+                            if (code.isBlank()) {
+                                codeError = true
+                                return@Button
+                            }
+                            val finalRunAt = if (runAt == initial.runAt && header.runAt != null) {
+                                header.runAt
+                            } else {
+                                runAt
+                            }
                             onSave(
                                 initial.copy(
                                     name = finalName,
                                     description = description.trim().ifBlank { header.description ?: "" },
                                     matchPattern = matchPattern.trim().ifBlank { header.matchPattern ?: "*://open.spotify.com/*" },
-                                    runAt = runAt,
+                                    runAt = finalRunAt,
                                     code = code,
                                     isCssOnly = isCssOnly,
                                     isEnabled = true

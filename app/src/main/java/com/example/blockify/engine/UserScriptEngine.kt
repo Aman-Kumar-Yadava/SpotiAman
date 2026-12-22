@@ -12,13 +12,32 @@ data class ParsedUserScriptHeader(
     val runAt: ScriptRunAt? = null
 )
 
+data class ScriptInjectionPayload(
+    val scriptId: String,
+    val scriptName: String,
+    val isCss: Boolean,
+    val js: String
+)
+
 /**
- * Lightweight local Userscript & UserCSS injection engine for Spotify Web.
- * - Supports standard ==UserScript== headers (@name, @description, @match, @run-at).
- * - Provides GM_addStyle(css) polyfill and live <style> cleanup when CSS scripts are toggled off.
- * - Wraps every script in isolated try/catch blocks so a broken snippet never breaks Spotify Web.
+ * Local Userscript & UserCSS injection engine for Spotify Web.
+ * - Supports standard ==UserScript== headers (@name, @description, @match, @include, @run-at;
+ *   spaces or tabs).
+ * - Executes JS directly via WebView evaluateJavascript() inline wrapper (bypasses Spotify Web's
+ *   strict CSP 'unsafe-eval' restriction that broke new Function()).
+ * - Isolates each JS userscript into its own payload so a syntax or runtime error in one script
+ *   never prevents other scripts or CSS rules from running.
+ * - Injects CSS via dedicated <style data-spotiaman-us="..."> elements kept at the end of <head>
+ *   for reliable cascade priority across all Android WebView versions (API 26–36).
+ * - Tracks GM_addStyle / GM.addStyle elements per script ID so disabling, editing, or deleting a
+ *   JS or CSS script cleanly removes its old styles immediately without requiring a reload.
  */
 object UserScriptEngine {
+
+    private val HEADER_LINE_REGEX = Regex("""^@([a-zA-Z-]+)\s+(.+)$""")
+    private val JS_KEYWORD_REGEX = Regex("""\b(function|const|let|var|return|if|for|while|class|async|await)\b|document\.|window\.|GM_addStyle|GM\.|=>""")
+    private val BLOCK_COMMENT_REGEX = Regex("""/\*[\s\S]*?\*/""")
+    private val LINE_COMMENT_REGEX = Regex("""(?m)^\s*//.*$""")
 
     val starterTemplates: List<UserScript> = listOf(
         UserScript(
@@ -114,69 +133,123 @@ object UserScriptEngine {
 
         rawCode.substring(start, end).lines().forEach { line ->
             val trimmed = line.trim().removePrefix("//").trim()
-            when {
-                trimmed.startsWith("@name ") -> name = trimmed.removePrefix("@name ").trim()
-                trimmed.startsWith("@description ") -> description = trimmed.removePrefix("@description ").trim()
-                trimmed.startsWith("@match ") -> matches.add(trimmed.removePrefix("@match ").trim())
-                trimmed.startsWith("@include ") -> matches.add(trimmed.removePrefix("@include ").trim())
-                trimmed.startsWith("@run-at ") -> runAt = ScriptRunAt.fromId(trimmed.removePrefix("@run-at ").trim())
+            val match = HEADER_LINE_REGEX.matchEntire(trimmed) ?: return@forEach
+            val key = match.groupValues[1].lowercase()
+            val value = match.groupValues[2].trim()
+            when (key) {
+                "name" -> if (value.isNotBlank()) name = value
+                "description" -> if (value.isNotBlank()) description = value
+                "match", "include" -> if (value.isNotBlank()) matches.add(value)
+                "run-at" -> runAt = ScriptRunAt.fromId(value)
             }
         }
         return ParsedUserScriptHeader(
-            name = name?.takeIf { it.isNotBlank() },
-            description = description?.takeIf { it.isNotBlank() },
+            name = name,
+            description = description,
             matchPattern = matches.takeIf { it.isNotEmpty() }?.joinToString(", "),
             runAt = runAt
         )
     }
 
     fun detectCssOnly(code: String, fileName: String? = null): Boolean {
-        if (fileName?.endsWith(".css", ignoreCase = true) == true) return true
-        if (fileName?.endsWith(".js", ignoreCase = true) == true) return false
+        val lowerName = fileName?.lowercase().orEmpty()
+        if (lowerName.endsWith(".css") || lowerName.endsWith(".styl")) return true
+        if (lowerName.endsWith(".js") || lowerName.endsWith(".mjs")) return false
         if (code.contains("==UserScript==")) return false
-        val trimmed = code.trim()
-        val looksLikeJs = trimmed.contains("function") ||
-            trimmed.contains("const ") ||
-            trimmed.contains("let ") ||
-            trimmed.contains("var ") ||
-            trimmed.contains("document.") ||
-            trimmed.contains("window.") ||
-            trimmed.contains("GM_addStyle")
-        val looksLikeCss = trimmed.contains("{") && trimmed.contains(":") && trimmed.contains("}") && !looksLikeJs
+
+        val stripped = code
+            .replace(BLOCK_COMMENT_REGEX, " ")
+            .replace(LINE_COMMENT_REGEX, " ")
+            .trim()
+        val looksLikeJs = JS_KEYWORD_REGEX.containsMatchIn(stripped)
+        val looksLikeCss = stripped.contains("{") && stripped.contains(":") && stripped.contains("}") && !looksLikeJs
         return looksLikeCss
     }
 
     fun matchesUrl(patternList: String, url: String): Boolean {
-        val target = url.lowercase()
-        val patterns = patternList.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val rawTarget = url.trim().lowercase()
+        if (rawTarget.isEmpty()) return false
+        // Normalize bare origin (e.g. https://open.spotify.com) so *://open.spotify.com/* matches
+        val normalizedTarget = if (Regex("""^https?://[^/?#]+$""").matches(rawTarget)) "$rawTarget/" else rawTarget
+        val targetHost = normalizedTarget
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringBefore(':')
+
+        val patterns = patternList.split(',', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
         if (patterns.isEmpty()) return true
+
         return patterns.any { pattern ->
             val p = pattern.lowercase()
-            if (p == "*" || p == "*://*/*" || p == "<all_urls>") return@any true
-            val regexStr = Regex.escape(p)
-                .replace("\\*", ".*")
+            if (p == "*" || p == "*://*/*" || p == "<all_urls>" || p == "http://*/*" || p == "https://*/*") {
+                return@any true
+            }
+            // Greasemonkey / Tampermonkey regex @include /.../
+            if (p.length > 2 && p.startsWith("/") && p.endsWith("/")) {
+                return@any try {
+                    Regex(pattern.substring(1, pattern.length - 1), RegexOption.IGNORE_CASE)
+                        .containsMatchIn(normalizedTarget)
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            // Bare hostname convenience (e.g. "open.spotify.com" or "spotify.com")
+            if (!p.contains("://") && !p.contains('*') && !p.contains('/')) {
+                return@any targetHost == p || targetHost.endsWith(".$p")
+            }
+            val regexBody = buildString {
+                var i = 0
+                while (i < p.length) {
+                    if (p.startsWith("://*.", i)) {
+                        append("://(?:[^/]+\\.)?")
+                        i += 5
+                    } else if (p[i] == '*') {
+                        append(".*")
+                        i++
+                    } else {
+                        append(Regex.escape(p[i].toString()))
+                        i++
+                    }
+                }
+            }
             try {
-                Regex("^$regexStr$").matches(target)
+                Regex("^$regexBody$").matches(normalizedTarget) ||
+                    Regex("^$regexBody$").matches(rawTarget)
             } catch (_: Exception) {
-                target.contains(p.replace("*", ""))
+                normalizedTarget.contains(p.replace("*", ""))
             }
         }
     }
 
     /**
-     * Generates a single self-contained JS payload that:
-     * 1. Exposes GM_addStyle(css) + clean style registry.
-     * 2. Removes <style> elements belonging to disabled/deleted CSS scripts.
-     * 3. Applies enabled CSS scripts live (updating textContent only if changed).
-     * 4. Executes enabled JS scripts once per (id + updatedAtMs + code hash) per document load.
+     * Generates a list of isolated payloads:
+     * 1. First payload initializes the registry, removes disabled/deleted CSS & JS GM_addStyle
+     *    elements (and clears ran state for disabled scripts so re-enabling re-runs them), and
+     *    injects/updates all enabled CSS scripts as <style data-spotiaman-us="..."> elements at
+     *    the end of <head> (so Custom CSS always overrides Spotify's SPA styles).
+     * 2. Each matching enabled JS userscript gets its own isolated payload executed directly via
+     *    evaluateJavascript() — completely bypassing Spotify Web's CSP 'unsafe-eval' restriction.
      */
-    fun buildInjectionJs(
+    fun buildInjectionPayloads(
         scripts: List<UserScript>,
         url: String,
         runAtFilter: ScriptRunAt? = null
-    ): String {
-        val matchingScripts = scripts.filter { script ->
+    ): List<ScriptInjectionPayload> {
+        val matchingCss = scripts.filter { script ->
             script.isEnabled &&
+                script.isCssOnly &&
+                matchesUrl(script.matchPattern, url) &&
+                (runAtFilter == null || script.runAt == runAtFilter) &&
+                script.code.isNotBlank()
+        }
+        val matchingJs = scripts.filter { script ->
+            script.isEnabled &&
+                !script.isCssOnly &&
                 matchesUrl(script.matchPattern, url) &&
                 (runAtFilter == null || script.runAt == runAtFilter) &&
                 script.code.isNotBlank()
@@ -184,20 +257,21 @@ object UserScriptEngine {
         val activeCssIds = scripts
             .filter { it.isEnabled && it.isCssOnly && matchesUrl(it.matchPattern, url) }
             .map { safeDomId(it.id) }
-            .toSet()
+        val activeJsIds = scripts
+            .filter { it.isEnabled && !it.isCssOnly && matchesUrl(it.matchPattern, url) }
+            .map { safeDomId(it.id) }
 
-        // If no scripts match and we only need cleanup (which is a no-op if registry doesn't exist),
-        // emit nothing at all on initial page loads to avoid leaving any JS footprint.
-        val cleanupOnly = matchingScripts.isEmpty()
+        val payloads = mutableListOf<ScriptInjectionPayload>()
+        val cleanupOnly = matchingCss.isEmpty() && matchingJs.isEmpty()
 
-        val sb = StringBuilder()
-        sb.append(
+        val cssSb = StringBuilder()
+        cssSb.append(
             if (cleanupOnly) {
                 """
                 (function() {
                     var KEY = Symbol.for('__ms_us');
                     var reg = document[KEY];
-                    if (!reg) return;
+                    if (!reg) return 'OK';
                 """.trimIndent()
             } else {
                 """
@@ -205,7 +279,13 @@ object UserScriptEngine {
                     var KEY = Symbol.for('__ms_us');
                     var reg = document[KEY];
                     if (!reg) {
-                        reg = { ran: Object.create(null), sheets: Object.create(null), els: Object.create(null) };
+                        reg = {
+                            ran: Object.create(null),
+                            cssEls: Object.create(null),
+                            jsEls: Object.create(null),
+                            sheets: Object.create(null),
+                            els: Object.create(null)
+                        };
                         Object.defineProperty(document, KEY, {
                             value: reg,
                             enumerable: false,
@@ -213,104 +293,268 @@ object UserScriptEngine {
                             writable: false
                         });
                     }
-                    function localAddStyle(css) {
-                        try {
-                            if (typeof CSSStyleSheet === 'function' && document.adoptedStyleSheets) {
-                                var s = new CSSStyleSheet();
-                                s.replaceSync(css);
-                                document.adoptedStyleSheets = document.adoptedStyleSheets.concat([s]);
-                                return s;
-                            }
-                        } catch (e) {}
-                        var el = document.createElement('style');
-                        el.textContent = css;
-                        (document.head || document.documentElement).appendChild(el);
-                        return el;
+                    if (!reg.cssEls) reg.cssEls = Object.create(null);
+                    if (!reg.jsEls) reg.jsEls = Object.create(null);
+                    if (!reg.ran) reg.ran = Object.create(null);
+                    function getMount() {
+                        return document.head || document.documentElement;
                     }
                 """.trimIndent()
             }
         ).append("\n")
 
-        // Remove stylesheets belonging to disabled or deleted CSS scripts
-        sb.append(
+        // Cleanup legacy adoptedStyleSheets & old elements from previous engine version
+        cssSb.append(
             """
                 var activeCss = ${JSONObject.quote(activeCssIds.joinToString(","))}.split(',').filter(Boolean);
-                var activeMap = Object.create(null);
-                for (var ai = 0; ai < activeCss.length; ai++) activeMap[activeCss[ai]] = true;
-                for (var sk in reg.sheets) {
-                    if (!activeMap[sk]) {
+                var activeCssMap = Object.create(null);
+                for (var ai = 0; ai < activeCss.length; ai++) activeCssMap[activeCss[ai]] = true;
+
+                var activeJs = ${JSONObject.quote(activeJsIds.joinToString(","))}.split(',').filter(Boolean);
+                var activeJsMap = Object.create(null);
+                for (var aj = 0; aj < activeJs.length; aj++) activeJsMap[activeJs[aj]] = true;
+
+                if (reg.sheets) {
+                    for (var sk in reg.sheets) {
                         var oldSheet = reg.sheets[sk];
                         try {
-                            document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function(x) { return x !== oldSheet; });
+                            if (document.adoptedStyleSheets) {
+                                document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function(x) { return x !== oldSheet; });
+                            }
                         } catch (e) {}
                         delete reg.sheets[sk];
                     }
                 }
-                for (var ek in reg.els) {
-                    if (!activeMap[ek]) {
+                if (reg.els) {
+                    for (var ek in reg.els) {
                         var oldEl = reg.els[ek];
                         if (oldEl && oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
                         delete reg.els[ek];
                     }
                 }
+                if (reg.cssEls) {
+                    for (var ck in reg.cssEls) {
+                        if (!activeCssMap[ck]) {
+                            var cel = reg.cssEls[ck];
+                            if (cel && cel.parentNode) cel.parentNode.removeChild(cel);
+                            delete reg.cssEls[ck];
+                        }
+                    }
+                }
+                if (reg.jsEls) {
+                    for (var jk in reg.jsEls) {
+                        if (!activeJsMap[jk]) {
+                            var arr = reg.jsEls[jk];
+                            if (arr) {
+                                for (var ji = 0; ji < arr.length; ji++) {
+                                    if (arr[ji] && arr[ji].parentNode) arr[ji].parentNode.removeChild(arr[ji]);
+                                }
+                            }
+                            delete reg.jsEls[jk];
+                        }
+                    }
+                }
+                if (reg.ran) {
+                    for (var rk in reg.ran) {
+                        if (!activeJsMap[rk]) {
+                            delete reg.ran[rk];
+                        }
+                    }
+                }
             """.trimIndent()
         ).append("\n")
 
-        matchingScripts.forEach { script ->
-            val code = script.code.trim()
+        // Apply/refresh enabled CSS scripts at the end of <head> for guaranteed cascade priority
+        matchingCss.forEach { script ->
             val sid = safeDomId(script.id)
-            if (script.isCssOnly) {
-                val quotedCss = JSONObject.quote(code)
-                sb.append(
-                    """
-                    try {
+            val quotedCss = JSONObject.quote(script.code.trim())
+            cssSb.append(
+                """
+                try {
+                    var mount = getMount();
+                    if (mount) {
                         var nextCss = $quotedCss;
-                        if (typeof CSSStyleSheet === 'function' && document.adoptedStyleSheets) {
-                            var sh = reg.sheets['$sid'];
-                            if (!sh) {
-                                sh = new CSSStyleSheet();
-                                sh.replaceSync(nextCss);
-                                reg.sheets['$sid'] = sh;
-                                document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
-                            } else if (sh.__lastCss !== nextCss) {
-                                sh.replaceSync(nextCss);
-                            }
-                            sh.__lastCss = nextCss;
-                        } else {
-                            var se = reg.els['$sid'];
-                            if (!se) {
-                                se = document.createElement('style');
-                                (document.head || document.documentElement).appendChild(se);
-                                reg.els['$sid'] = se;
-                            }
-                            if (se.textContent !== nextCss) se.textContent = nextCss;
+                        var el = reg.cssEls['$sid'];
+                        if (!el) {
+                            el = document.createElement('style');
+                            el.setAttribute('type', 'text/css');
+                            el.setAttribute('data-spotiaman-us', '$sid');
+                            reg.cssEls['$sid'] = el;
                         }
-                    } catch (e) {}
-                    """.trimIndent()
-                ).append("\n")
-            } else {
-                val versionKey = "${sid}_${script.updatedAtMs}_${code.hashCode()}"
-                val quotedCode = JSONObject.quote(code)
-                sb.append(
-                    """
-                    try {
-                        if (!reg.ran['$versionKey']) {
-                            reg.ran['$versionKey'] = true;
-                            (new Function('GM_addStyle', $quotedCode))(localAddStyle);
+                        if (el.textContent !== nextCss) el.textContent = nextCss;
+                        if (el.parentNode !== mount || el !== mount.lastElementChild) {
+                            mount.appendChild(el);
                         }
-                    } catch (e) {}
-                    """.trimIndent()
-                ).append("\n")
-            }
+                    }
+                } catch (e) {
+                    return 'ERR:' + (e && e.message ? e.message : String(e));
+                }
+                """.trimIndent()
+            ).append("\n")
         }
 
-        sb.append("})();")
-        return sb.toString()
+        cssSb.append("return 'OK'; })();")
+        payloads.add(
+            ScriptInjectionPayload(
+                scriptId = "__css_sync__",
+                scriptName = "Custom CSS",
+                isCss = true,
+                js = cssSb.toString()
+            )
+        )
+
+        // Emit one isolated CSP-safe inline wrapper per enabled matching JS userscript
+        matchingJs.forEach { script ->
+            val sid = safeDomId(script.id)
+            val code = script.code.trim()
+            val versionKey = "${script.updatedAtMs}_${code.hashCode()}"
+            val infoJson = JSONObject()
+                .put(
+                    "script",
+                    JSONObject()
+                        .put("name", script.name)
+                        .put("description", script.description)
+                        .put("match", script.matchPattern)
+                        .put("version", "1.0")
+                )
+                .put("scriptHandler", "SpotiAman")
+                .put("version", "1.0")
+                .toString()
+
+            val jsPayload = """
+                (function() {
+                    var KEY = Symbol.for('__ms_us');
+                    var reg = document[KEY];
+                    if (!reg) {
+                        reg = {
+                            ran: Object.create(null),
+                            cssEls: Object.create(null),
+                            jsEls: Object.create(null),
+                            sheets: Object.create(null),
+                            els: Object.create(null)
+                        };
+                        Object.defineProperty(document, KEY, {
+                            value: reg,
+                            enumerable: false,
+                            configurable: false,
+                            writable: false
+                        });
+                    }
+                    if (!reg.jsEls) reg.jsEls = Object.create(null);
+                    if (!reg.ran) reg.ran = Object.create(null);
+
+                    var sid = '$sid';
+                    var vKey = '$versionKey';
+                    if (reg.ran[sid] === vKey) return 'SKIP';
+
+                    // Clean up previous version's GM_addStyle elements before re-running
+                    var prev = reg.jsEls[sid];
+                    if (prev) {
+                        for (var i = 0; i < prev.length; i++) {
+                            if (prev[i] && prev[i].parentNode) prev[i].parentNode.removeChild(prev[i]);
+                        }
+                    }
+                    reg.jsEls[sid] = [];
+                    reg.ran[sid] = vKey;
+
+                    function saAddStyle(css) {
+                        var el = document.createElement('style');
+                        el.setAttribute('type', 'text/css');
+                        el.setAttribute('data-spotiaman-us-js', sid);
+                        el.textContent = String(css == null ? '' : css);
+                        var mount = document.head || document.documentElement;
+                        if (mount) mount.appendChild(el);
+                        reg.jsEls[sid].push(el);
+                        return el;
+                    }
+                    var prefix = '__sa_gm_' + sid + '_';
+                    function saGet(k, def) {
+                        try {
+                            var raw = localStorage.getItem(prefix + k);
+                            return raw === null ? def : JSON.parse(raw);
+                        } catch (e) { return def; }
+                    }
+                    function saSet(k, v) {
+                        try { localStorage.setItem(prefix + k, JSON.stringify(v)); } catch (e) {}
+                    }
+                    function saDel(k) {
+                        try { localStorage.removeItem(prefix + k); } catch (e) {}
+                    }
+                    function saList() {
+                        var out = [];
+                        try {
+                            for (var li = 0; li < localStorage.length; li++) {
+                                var lk = localStorage.key(li);
+                                if (lk && lk.indexOf(prefix) === 0) out.push(lk.slice(prefix.length));
+                            }
+                        } catch (e) {}
+                        return out;
+                    }
+                    var saInfo = $infoJson;
+                    var saGM = {
+                        info: saInfo,
+                        addStyle: function(css) { return Promise.resolve(saAddStyle(css)); },
+                        getValue: function(k, d) { return Promise.resolve(saGet(k, d)); },
+                        setValue: function(k, v) { saSet(k, v); return Promise.resolve(); },
+                        deleteValue: function(k) { saDel(k); return Promise.resolve(); },
+                        listValues: function() { return Promise.resolve(saList()); }
+                    };
+                    var saLog = function() {
+                        try { console.log.apply(console, ['[SpotiAman:' + saInfo.script.name + ']'].concat([].slice.call(arguments))); } catch (e) {}
+                    };
+
+                    try {
+                        (function(GM_addStyle, GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_info, GM_log, GM, unsafeWindow) {
+$code
+                        })(saAddStyle, saGet, saSet, saDel, saList, saInfo, saLog, saGM, window);
+                        return 'OK';
+                    } catch (e) {
+                        return 'ERR:' + (e && e.message ? e.message : String(e));
+                    }
+                })();
+            """.trimIndent()
+
+            payloads.add(
+                ScriptInjectionPayload(
+                    scriptId = script.id,
+                    scriptName = script.name,
+                    isCss = false,
+                    js = jsPayload
+                )
+            )
+        }
+
+        return payloads
     }
+
+    /**
+     * Lightweight cascade helper that moves existing Custom CSS & GM_addStyle <style> tags to the
+     * bottom of <head> after Spotify SPA updates or theme toggles.
+     */
+    fun buildReassertCssJs(): String = """
+        (function() {
+            var reg = document[Symbol.for('__ms_us')];
+            var mount = document.head || document.documentElement;
+            if (!reg || !mount) return;
+            if (reg.cssEls) {
+                for (var ck in reg.cssEls) {
+                    var el = reg.cssEls[ck];
+                    if (el) mount.appendChild(el);
+                }
+            }
+            if (reg.jsEls) {
+                for (var jk in reg.jsEls) {
+                    var arr = reg.jsEls[jk];
+                    if (arr) {
+                        for (var i = 0; i < arr.length; i++) {
+                            if (arr[i]) mount.appendChild(arr[i]);
+                        }
+                    }
+                }
+            }
+        })();
+    """.trimIndent()
 
     private fun safeDomId(raw: String): String =
         raw.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "script" }
-
-    private fun safeLabel(raw: String): String =
-        raw.replace("'", "").replace("\n", " ").take(40)
 }

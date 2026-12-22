@@ -313,8 +313,11 @@ class BlockifyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun getUserScriptInjectionJs(url: String, runAtFilter: ScriptRunAt? = null): String {
-        return UserScriptEngine.buildInjectionJs(
+    fun getUserScriptPayloads(
+        url: String,
+        runAtFilter: ScriptRunAt? = null
+    ): List<com.example.blockify.engine.ScriptInjectionPayload> {
+        return UserScriptEngine.buildInjectionPayloads(
             scripts = _uiState.value.userScripts,
             url = url,
             runAtFilter = runAtFilter

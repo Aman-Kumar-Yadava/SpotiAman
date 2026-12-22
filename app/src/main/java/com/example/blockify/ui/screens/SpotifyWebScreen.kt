@@ -2,6 +2,7 @@ package com.example.blockify.ui.screens
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.media.MediaDrm
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,12 +38,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,8 +65,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -491,6 +497,11 @@ fun SpotifyWebScreen(
                 null
             )
         }
+        // Keep Custom CSS & GM_addStyle rules above theme styles in the cascade
+        wv.evaluateJavascript(
+            com.example.blockify.engine.UserScriptEngine.buildReassertCssJs(),
+            null
+        )
     }
 
     // Re-sync user scripts and custom CSS live whenever added, edited, toggled, or deleted
@@ -498,9 +509,13 @@ fun SpotifyWebScreen(
         val wv = controller.webView ?: return@LaunchedEffect
         val url = wv.url ?: return@LaunchedEffect
         if (isAuthOrLoginUrl(url)) return@LaunchedEffect
-        val usJs = viewModel.getUserScriptInjectionJs(url)
-        if (usJs.isNotEmpty()) {
-            wv.evaluateJavascript(usJs, null)
+        viewModel.getUserScriptPayloads(url).forEach { payload ->
+            wv.evaluateJavascript(payload.js) { rawResult ->
+                val cleaned = rawResult?.trim()?.removeSurrounding("\"")
+                if (cleaned != null && cleaned.startsWith("ERR:")) {
+                    viewModel.showStatusMessage("${payload.scriptName} error: ${cleaned.removePrefix("ERR:").take(80)}")
+                }
+            }
         }
     }
 
@@ -553,6 +568,9 @@ fun SpotifyWebScreen(
 
         var rawPullFraction by remember { mutableFloatStateOf(0f) }
         var isPullRefreshing by remember { mutableStateOf(false) }
+        var widevineSupported by remember { mutableStateOf<Boolean?>(null) }
+        var showDrmNotice by remember { mutableStateOf(false) }
+        var drmNoticeDismissed by remember { mutableStateOf(false) }
 
         LaunchedEffect(uiState.pageProgress, uiState.pageError) {
             if (isPullRefreshing && (uiState.pageProgress >= 95 || uiState.pageError != null)) {
@@ -733,7 +751,8 @@ fun SpotifyWebScreen(
                             )
                         }
 
-                        // Always grant native Widevine DRM protected-media permission cleanly
+                        // Grant Widevine DRM protected-media permission when supported; otherwise
+                        // deny cleanly so WebView stops retrying missing CryptoHalHidl factories.
                         override fun onPermissionRequest(request: PermissionRequest?) {
                             request ?: return
                             val allowed = request.resources.filter {
@@ -742,7 +761,17 @@ fun SpotifyWebScreen(
                             post {
                                 runCatching {
                                     if (allowed.isNotEmpty()) {
-                                        request.grant(allowed.toTypedArray())
+                                        val supported = widevineSupported ?: isWidevineDrmSupported().also {
+                                            widevineSupported = it
+                                        }
+                                        if (supported) {
+                                            request.grant(allowed.toTypedArray())
+                                        } else {
+                                            request.deny()
+                                            if (!drmNoticeDismissed) {
+                                                showDrmNotice = true
+                                            }
+                                        }
                                     } else {
                                         request.deny()
                                     }
@@ -817,12 +846,11 @@ fun SpotifyWebScreen(
                                             it.isEnabled && it.runAt == ScriptRunAt.DOCUMENT_START
                                         }
                                     ) {
-                                        val startJs = currentViewModel.getUserScriptInjectionJs(
+                                        currentViewModel.getUserScriptPayloads(
                                             url,
                                             ScriptRunAt.DOCUMENT_START
-                                        )
-                                        if (startJs.isNotEmpty()) {
-                                            view?.evaluateJavascript(startJs, null)
+                                        ).forEach { payload ->
+                                            view?.evaluateJavascript(payload.js, null)
                                         }
                                     }
                                 }
@@ -850,10 +878,27 @@ fun SpotifyWebScreen(
                                 }
                             }
                             if (currentViewModel.uiState.value.userScripts.any { it.isEnabled }) {
-                                val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
-                                if (usJs.isNotEmpty()) {
-                                    view?.evaluateJavascript(usJs, null)
+                                val target = view
+                                currentViewModel.getUserScriptPayloads(targetUrl).forEach { payload ->
+                                    target?.evaluateJavascript(payload.js) { rawResult ->
+                                        val cleaned = rawResult?.trim()?.removeSurrounding("\"")
+                                        if (cleaned != null && cleaned.startsWith("ERR:")) {
+                                            currentViewModel.showStatusMessage(
+                                                "${payload.scriptName} error: ${cleaned.removePrefix("ERR:").take(80)}"
+                                            )
+                                        }
+                                    }
                                 }
+                                // Spotify Web mounts SPA <style> nodes after onPageFinished; keep Custom CSS on top
+                                target?.postDelayed({
+                                    val liveUrl = target.url ?: targetUrl
+                                    if (!isAuthOrLoginUrl(liveUrl)) {
+                                        target.evaluateJavascript(
+                                            com.example.blockify.engine.UserScriptEngine.buildReassertCssJs(),
+                                            null
+                                        )
+                                    }
+                                }, 750L)
                             }
                         }
 
@@ -871,9 +916,8 @@ fun SpotifyWebScreen(
                                 }
                             }
                             if (currentViewModel.uiState.value.userScripts.any { it.isEnabled }) {
-                                val usJs = currentViewModel.getUserScriptInjectionJs(targetUrl)
-                                if (usJs.isNotEmpty()) {
-                                    view?.evaluateJavascript(usJs, null)
+                                currentViewModel.getUserScriptPayloads(targetUrl).forEach { payload ->
+                                    view?.evaluateJavascript(payload.js, null)
                                 }
                             }
                         }
@@ -902,10 +946,19 @@ fun SpotifyWebScreen(
                         postDelayed({
                             showResumeOverlay = false
                             val restoredUrl = url ?: ""
-                            if (!isAuthOrLoginUrl(restoredUrl) &&
-                                AdBlockEngine.extractDisplayHost(restoredUrl) == "open.spotify.com"
-                            ) {
-                                evaluateJavascript(currentViewModel.adBlockEngine.buildMediaSyncScript(), null)
+                            if (!isAuthOrLoginUrl(restoredUrl)) {
+                                if (AdBlockEngine.extractDisplayHost(restoredUrl) == "open.spotify.com") {
+                                    evaluateJavascript(currentViewModel.adBlockEngine.buildMediaSyncScript(), null)
+                                    val injection = currentViewModel.getInjectionScriptForUrl(restoredUrl)
+                                    if (injection != null) {
+                                        evaluateJavascript(injection, null)
+                                    }
+                                }
+                                if (currentViewModel.uiState.value.userScripts.any { it.isEnabled }) {
+                                    currentViewModel.getUserScriptPayloads(restoredUrl).forEach { payload ->
+                                        evaluateJavascript(payload.js, null)
+                                    }
+                                }
                             }
                         }, 360L)
                     } else {
@@ -1036,6 +1089,55 @@ fun SpotifyWebScreen(
             )
         }
 
+        if (showDrmNotice && !drmNoticeDismissed && uiState.pageError == null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("drm_unavailable_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = palette.surfaceElevated.copy(alpha = 0.96f),
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, palette.border)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.drm_unavailable_title),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.drm_unavailable_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            drmNoticeDismissed = true
+                            showDrmNotice = false
+                        },
+                        modifier = Modifier.testTag("drm_notice_dismiss_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cd_dismiss_drm_notice),
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         if (uiState.pageError != null) {
             Surface(
                 modifier = Modifier
@@ -1088,3 +1190,14 @@ fun SpotifyWebScreen(
         }
     }
 }
+
+private val WIDEVINE_UUID = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
+
+private fun isWidevineDrmSupported(): Boolean {
+    return try {
+        MediaDrm.isCryptoSchemeSupported(WIDEVINE_UUID)
+    } catch (_: Throwable) {
+        false
+    }
+}
+
